@@ -52,7 +52,7 @@ Your watch, ring or scale already writes to Health Connect or Apple Health on yo
 
 ## What you get
 
-- **Sensors for today.** Steps, distance and calories as day totals, and the latest heart rate, sleep, weight, blood pressure, glucose and more, each with the app that recorded it.
+- **Sensors for today.** Steps, distance, calories and floors as day totals, an iPhone's activity rings, and the latest heart rate, sleep, weight, blood pressure, glucose and more, each with the app that recorded it.
 - **All your history.** Every day goes into long-term statistics on its own date, so a backfill from the phone fills the **Statistics graph** card as far back as the phone has data, with distance in km and sleep in hours. Use that card for the past: a sensor's own history only knows when a value arrived, so a backfill would land on a single day there.
 - **Sleep stages.** Hours of deep, light, REM and awake per night as statistics, as far back as the phone has them, and the last night's stages with their times, ready for a card. The [Sleep card](https://github.com/owen282000/life-dashboard-sleep-card) draws the night.
 - **Workouts.** The last workout and the minutes of today and yesterday, with every session's kind, start and end, and what was recorded during it: calories, distance, pace or speed, heart rate, steps, and on Android laps and sets. A shortest workout setting keeps the walks the phone notices by itself out.

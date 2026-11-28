@@ -18,6 +18,21 @@ All notable changes to this integration are documented here. The format follows
   with these figures keeps its other details. Needs an app version that sends the two fields.
   Thanks to @ak111pro, whose workout details in
   [#31](https://github.com/owen282000/life-dashboard-ha/pull/31) this builds on.
+- Sensors and long-term statistics for the types the apps are adding. Each sensor appears the
+  first time a phone sends its type, so nothing changes before the app version that does.
+  - Day totals, next to steps and distance: `floors_climbed_today`, and on Android
+    `elevation_gained_today` (m) and `wheelchair_pushes_today`, on an iPhone
+    `time_in_daylight_today` (min). Each has its day statistic.
+  - An iPhone's activity rings: `move_ring_today` (kcal), `exercise_ring_today` (min) and
+    `stand_ring_today` (h), with the goal as an attribute, and a statistic per day. A day that is
+    sent again replaces itself. For a Move ring that counts time there is `move_ring_time_today`.
+  - On Android the latest `power` (W), `cycling_pedaling_cadence` (rpm) and `steps_cadence`
+    (steps/min) of a workout, with mean, minimum and maximum per hour.
+  - On an iPhone the latest `walking_speed`, `walking_step_length`, `walking_asymmetry`,
+    `walking_double_support`, `walking_steadiness` (with its classification) and
+    `sleeping_wrist_temperature`, with mean, minimum and maximum per hour.
+  - Planned workouts from Health Connect are taken in and counted, and get no sensor: the phone
+    sends only the plans that changed, so one payload can't say which workout is next.
 
 ## [1.7.0] - 2026-11-29
 

@@ -1,6 +1,57 @@
 {
   "entity": {
     "sensor": {
+      "power": {
+        "default": "mdi:lightning-bolt"
+      },
+      "cycling_pedaling_cadence": {
+        "default": "mdi:bike-fast"
+      },
+      "steps_cadence": {
+        "default": "mdi:shoe-print"
+      },
+      "walking_speed": {
+        "default": "mdi:walk"
+      },
+      "walking_step_length": {
+        "default": "mdi:ruler"
+      },
+      "walking_asymmetry": {
+        "default": "mdi:scale-unbalanced"
+      },
+      "walking_double_support": {
+        "default": "mdi:foot-print"
+      },
+      "walking_steadiness": {
+        "default": "mdi:scale-balance"
+      },
+      "sleeping_wrist_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "floors_climbed_today": {
+        "default": "mdi:stairs-up"
+      },
+      "elevation_gained_today": {
+        "default": "mdi:elevation-rise"
+      },
+      "wheelchair_pushes_today": {
+        "default": "mdi:wheelchair"
+      },
+      "time_in_daylight_today": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "move_ring_today": {
+        "default": "mdi:fire"
+      },
+      "move_ring_time_today": {
+        "default": "mdi:timer-outline"
+      },
+      "exercise_ring_today": {
+        "default": "mdi:run"
+      },
+      "stand_ring_today": {
+        "default": "mdi:human-handsup"
+      },
       "last_workout": {
         "default": "mdi:run"
       },

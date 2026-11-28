@@ -79,6 +79,10 @@ _PAYLOAD_ATTRIBUTES = frozenset(
         "duration_minutes",
         "type_code",
         "sessions",
+        # Walking steadiness, and the activity rings.
+        "classification",
+        "goal",
+        "paused",
         # The last-night sensors (sleep.py).
         "night",
         "stages",

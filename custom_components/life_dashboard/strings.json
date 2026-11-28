@@ -252,6 +252,33 @@
       "height": {
         "name": "Height"
       },
+      "power": {
+        "name": "Power"
+      },
+      "cycling_pedaling_cadence": {
+        "name": "Cycling pedaling cadence"
+      },
+      "steps_cadence": {
+        "name": "Steps cadence"
+      },
+      "walking_speed": {
+        "name": "Walking speed"
+      },
+      "walking_step_length": {
+        "name": "Walking step length"
+      },
+      "walking_asymmetry": {
+        "name": "Walking asymmetry"
+      },
+      "walking_double_support": {
+        "name": "Walking double support"
+      },
+      "walking_steadiness": {
+        "name": "Walking steadiness"
+      },
+      "sleeping_wrist_temperature": {
+        "name": "Sleeping wrist temperature"
+      },
       "steps_today": {
         "name": "Steps today"
       },
@@ -263,6 +290,30 @@
       },
       "total_calories_today": {
         "name": "Total calories today"
+      },
+      "floors_climbed_today": {
+        "name": "Floors climbed today"
+      },
+      "elevation_gained_today": {
+        "name": "Elevation gained today"
+      },
+      "wheelchair_pushes_today": {
+        "name": "Wheelchair pushes today"
+      },
+      "time_in_daylight_today": {
+        "name": "Time in daylight today"
+      },
+      "move_ring_today": {
+        "name": "Move ring today"
+      },
+      "move_ring_time_today": {
+        "name": "Move ring time today"
+      },
+      "exercise_ring_today": {
+        "name": "Exercise ring today"
+      },
+      "stand_ring_today": {
+        "name": "Stand ring today"
       },
       "last_workout": {
         "name": "Last workout",

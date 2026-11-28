@@ -252,6 +252,33 @@
       "height": {
         "name": "Größe"
       },
+      "power": {
+        "name": "Leistung"
+      },
+      "cycling_pedaling_cadence": {
+        "name": "Trittfrequenz"
+      },
+      "steps_cadence": {
+        "name": "Schrittfrequenz"
+      },
+      "walking_speed": {
+        "name": "Gehgeschwindigkeit"
+      },
+      "walking_step_length": {
+        "name": "Schrittlänge beim Gehen"
+      },
+      "walking_asymmetry": {
+        "name": "Asymmetrischer Gang"
+      },
+      "walking_double_support": {
+        "name": "Beidfüßige Bodenkontaktzeit"
+      },
+      "walking_steadiness": {
+        "name": "Stabilität beim Gehen"
+      },
+      "sleeping_wrist_temperature": {
+        "name": "Handgelenktemperatur im Schlaf"
+      },
       "steps_today": {
         "name": "Schritte heute"
       },
@@ -263,6 +290,30 @@
       },
       "total_calories_today": {
         "name": "Gesamtenergie heute"
+      },
+      "floors_climbed_today": {
+        "name": "Stockwerke heute"
+      },
+      "elevation_gained_today": {
+        "name": "Höhenmeter heute"
+      },
+      "wheelchair_pushes_today": {
+        "name": "Rollstuhlstöße heute"
+      },
+      "time_in_daylight_today": {
+        "name": "Zeit im Tageslicht heute"
+      },
+      "move_ring_today": {
+        "name": "Bewegen-Ring heute"
+      },
+      "move_ring_time_today": {
+        "name": "Bewegen-Ring Zeit heute"
+      },
+      "exercise_ring_today": {
+        "name": "Trainieren-Ring heute"
+      },
+      "stand_ring_today": {
+        "name": "Stehen-Ring heute"
       },
       "last_workout": {
         "name": "Letztes Training",
