@@ -370,7 +370,7 @@ actions:
 
 ### Per time slot
 
-The day sensors say how long the phone was used, not when. An app that sends the use per quarter of an hour gets one more sensor, `screen_time_timeline`, for a card that draws when the phone was in use, such as the [Life Dashboard Before Bed Card](https://github.com/owen282000/life-dashboard-before-bed-card). It appears with the first sync that carries slots; a phone whose app doesn't send them yet has no such sensor.
+The day sensors say how long the phone was used, not when. An app that sends the use per quarter of an hour, which is Android app 1.35.0 and newer, gets one more sensor, `screen_time_timeline`, for a card that draws when the phone was in use, such as the [Life Dashboard Before Bed Card](https://github.com/owen282000/life-dashboard-before-bed-card). It appears with the first sync that carries slots; a phone whose app doesn't send them yet has no such sensor.
 
 Its state is the start of the newest slot with use. What a card reads is in three attributes:
 

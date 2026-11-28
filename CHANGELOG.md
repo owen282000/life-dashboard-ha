@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-29
+
 ### Added
 
 - Screen time per time slot. An app that sends `slots` with a screen time day, the use per
@@ -16,8 +18,8 @@ All notable changes to this integration are documented here. The format follows
   the sensor is whole after a restart and doesn't depend on the recorder, which the three
   attributes stay out of. To keep the state small it carries the last eight days whole and, of
   the older days, only the totals of the slots in the three hours before each main night. A phone
-  whose app doesn't send slots yet is unchanged and gets no such sensor. See
-  [Per time slot](docs/entities.md#per-time-slot).
+  whose app doesn't send slots yet is unchanged and gets no such sensor. Android app 1.35.0
+  sends them. See [Per time slot](docs/entities.md#per-time-slot).
 - The protocol vectors (version 2) have a screen time sync with slots.
 
 ## [1.6.0] - 2026-11-27
