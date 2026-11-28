@@ -1062,3 +1062,160 @@ def test_prune_keeps_what_is_recent_or_belongs_to_a_workout() -> None:
     assert prune_pool(pool, windows_of([workout]), now=later, cutoff=cutoff) is False
     assert prune_pool(pool, [], now=later, cutoff=cutoff) is True
     assert pool == {"add": {}, "heart_rate": {}}
+
+
+# --- What the session says itself: kcal and meters -------------------------------------
+
+
+def test_the_sessions_own_kcal_and_meters_go_before_the_records() -> None:
+    """The app counted 380 kcal and 9.6 km for the run; the records add up to 400 and 10."""
+    pool = _pool(_full_payload())
+    assert _details(pool) == RUN_DETAILS
+    assert _details(pool, _run(kcal=380.4, meters=9615.0)) == {
+        **RUN_DETAILS,
+        "active_calories": 380,
+        "distance_km": 9.62,
+        "pace_min_per_km": 5.2,
+        "pace": "5:12",
+    }
+
+
+def test_each_of_the_two_counts_alone() -> None:
+    pool = _pool(_full_payload())
+    assert _details(pool, _run(kcal=380)) == {**RUN_DETAILS, "active_calories": 380}
+    only_meters = _details(pool, _run(meters=9615.0))
+    assert only_meters["active_calories"] == 400
+    assert only_meters["distance_km"] == 9.62
+    assert only_meters["pace"] == "5:12"
+
+
+def test_kcal_and_meters_need_no_other_record() -> None:
+    ride = _run(type="8", kcal=600, meters=20000.0)
+    assert workout_details({}, parse_workout(ride)) == {
+        "active_calories": 600,
+        "distance_km": 20.0,
+        "speed_kmh": 24.0,
+    }
+    # The session's own distance goes before the sum of its laps as well.
+    laps = [{"start_time": _at("07:00:00"), "end_time": _at("07:02:00"), "meters": 50.0}]
+    swim = _run(type="74", laps=laps, meters=1500.0)
+    assert workout_details({}, parse_workout(swim)) == {"distance_km": 1.5, "laps": 1}
+
+
+def test_total_calories_still_come_from_the_records() -> None:
+    pool = _pool(_payload(total_calories=[_interval("t", "07:00:00", "07:50:00", calories=470.0)]))
+    assert _details(pool, _run(kcal=380)) == {"active_calories": 380, "total_calories": 470}
+
+
+def test_an_hourly_record_is_no_longer_estimated_when_the_session_has_kcal() -> None:
+    """A watch that writes its calories per hour: 600 kcal from 07:00 to 08:00, of which
+    the run of 50 minutes gets 500 as an estimate. The session's own figure is exact."""
+    pool = _pool(
+        _payload(active_calories=[_interval("hour", "07:00:00", "08:00:00", calories=600.0)])
+    )
+    assert _details(pool)["active_calories"] == 500
+    assert _details(pool, _run(kcal=431))["active_calories"] == 431
+
+
+@pytest.mark.parametrize(
+    "value", [-1, -0.5, 0, "380", True, None, float("nan"), float("inf"), [380], 1e12]
+)
+def test_a_kcal_or_meters_that_cannot_be_right_falls_back_on_the_records(value) -> None:
+    pool = _pool(_full_payload())
+    workout = parse_workout(_run(kcal=value, meters=value))
+    assert workout.kcal is None and workout.meters is None
+    assert workout_details(pool, workout) == RUN_DETAILS
+    assert "kcal" not in summarize_exercise(_run(kcal=value))
+    # Without records there is then nothing to show, as before.
+    assert workout_details({}, workout) == {}
+
+
+def test_one_bad_figure_leaves_the_other() -> None:
+    pool = _pool(_full_payload())
+    details = _details(pool, _run(kcal=-5, meters=9615.0))
+    assert details["active_calories"] == 400
+    assert details["distance_km"] == 9.62
+
+
+def test_a_kept_session_keeps_its_kcal_and_meters() -> None:
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run(kcal=380.4, meters=9615.0)]})
+    row = ledger.workouts["run-1"]
+    assert (row["kcal"], row["meters"]) == (380.4, 9615.0)
+    again = Ledger.from_dict(json.loads(json.dumps(ledger.to_dict())))
+    [workout] = stored_workouts(again.workouts)
+    assert (workout.kcal, workout.meters) == (380.4, 9615.0)
+    [today, _yesterday] = day_updates([workout], now=NOW, tz=_amsterdam(), pool=again.activity)
+    [session] = today.attributes["sessions"]
+    assert session["active_calories"] == 380
+    assert session["distance_km"] == 9.62
+    assert session["heart_rate_avg"] == 140
+    # A session without them is stored as it always was.
+    plain = Ledger()
+    _apply(plain, {**_full_payload(1), "exercise": [_run()]})
+    assert "kcal" not in plain.workouts["run-1"] and "meters" not in plain.workouts["run-1"]
+    # A stored figure that cannot be right is not read.
+    row["kcal"] = -1
+    assert stored_workouts(ledger.workouts)[0].kcal is None
+
+
+def test_the_same_session_sent_again_with_kcal_replaces_itself() -> None:
+    """An app that starts sending the figures: the run of this morning gets them."""
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run()]})
+    assert _kept(ledger)[0]["active_calories"] == 400
+    change = _apply(ledger, _payload(2, exercise=[_run(kcal=380, meters=9615.0)]))
+    assert change.workouts
+    [row] = _kept(ledger)
+    assert row["active_calories"] == 380
+    assert row["distance_km"] == 9.62
+
+
+def test_last_workout_carries_the_sessions_own_figures() -> None:
+    run = _run(kcal=380, meters=9615.0)
+    update = last_workout_update([run], tz=_amsterdam(), pool=_pool(_full_payload()))
+    assert update.attributes["active_calories"] == 380
+    assert update.attributes["pace"] == "5:12"
+    assert "kcal" not in update.attributes and "meters" not in update.attributes
+
+
+def test_a_past_workout_takes_its_own_figures_along() -> None:
+    ledger = Ledger()
+    backfill = {**_full_payload(1), "exercise": [_run(kcal=380, meters=9615.0)], **WINDOW}
+    _apply(ledger, backfill, now=BACKFILL)
+    _apply(ledger, _payload(2), now=BACKFILL + WAIT)
+    assert ledger.past_workouts["run-1"]["details"] == {
+        **RUN_DETAILS,
+        "active_calories": 380,
+        "distance_km": 9.62,
+        "pace_min_per_km": 5.2,
+        "pace": "5:12",
+    }
+
+
+def test_a_past_workout_that_comes_again_with_kcal_keeps_its_other_details() -> None:
+    """Send history after the app learned the figures: the records of the run are long
+    gone, so its heart rate and steps stay and only the app's own figures go over them."""
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run()], **WINDOW}, now=BACKFILL)
+    _apply(ledger, _payload(2), now=BACKFILL + WAIT)
+    assert ledger.past_workouts["run-1"]["details"] == RUN_DETAILS
+
+    again = BACKFILL + timedelta(days=1)
+    sent = {**_payload(3, exercise=[_run(kcal=380, meters=9615.0)]), "backfill": True}
+    change = _apply(ledger, sent, now=again)
+    assert change.workouts
+    row = ledger.past_workouts["run-1"]
+    assert "received" not in row
+    assert (row["kcal"], row["meters"]) == (380.0, 9615.0)
+    assert row["details"] == {
+        **RUN_DETAILS,
+        "active_calories": 380,
+        "distance_km": 9.62,
+        "pace_min_per_km": 5.2,
+        "pace": "5:12",
+    }
+    # And once more as it is now: nothing changes.
+    kept = json.dumps(ledger.to_dict(), sort_keys=True)
+    assert not _apply(ledger, {**sent, "sequence": 4}, now=again).workouts
+    assert json.dumps(ledger.to_dict(), sort_keys=True) == kept
