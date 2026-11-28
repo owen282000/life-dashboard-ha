@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "response_key_label": "life-dashboard-response-v1",
   "response_key": {
     "secret": "5f1d3c9a7be0426884d2a6c1f09b73e5d8a4c2b6e1f70935a8c6d4b2e0f19375",

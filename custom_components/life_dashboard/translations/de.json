@@ -361,6 +361,9 @@
       "app_screen_time": {
         "name": "Bildschirmzeit {app}"
       },
+      "screen_time_timeline": {
+        "name": "Bildschirmzeit im Zeitverlauf"
+      },
       "last_health_sync": {
         "name": "Gesundheitsdaten zuletzt synchronisiert"
       },

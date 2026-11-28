@@ -571,8 +571,9 @@ def test_every_sensor_has_a_name() -> None:
     with open("custom_components/life_dashboard/strings.json") as handle:
         strings = json.load(handle)
     names = strings["entity"]["sensor"]
-    # Plus the per-app sensor, which has no spec: its name carries the app's label.
-    assert set(names) == {*SENSOR_SPECS, "app_screen_time"}
+    # Plus the per-app sensor, which has no spec: its name carries the app's label. And
+    # the timeline, which is built from its own store.
+    assert set(names) == {*SENSOR_SPECS, "app_screen_time", "screen_time_timeline"}
     for key, value in names.items():
         assert value["name"], key
 

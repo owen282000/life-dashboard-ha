@@ -6,6 +6,20 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Screen time per time slot. An app that sends `slots` with a screen time day, the use per
+  quarter of an hour and per app, gets a sensor **Screen time timeline** on the phone's device.
+  Its state is the start of the newest slot, and its attributes `slot_minutes`, `since` and
+  `slots` are what a card such as the Life Dashboard Before Bed Card draws the evening from, with
+  the apps of each slot by name. The integration keeps the slots of the last 31 days itself, so
+  the sensor is whole after a restart and doesn't depend on the recorder, which the three
+  attributes stay out of. To keep the state small it carries the last eight days whole and, of
+  the older days, only the totals of the slots in the three hours before each main night. A phone
+  whose app doesn't send slots yet is unchanged and gets no such sensor. See
+  [Per time slot](docs/entities.md#per-time-slot).
+- The protocol vectors (version 2) have a screen time sync with slots.
+
 ## [1.6.0] - 2026-11-27
 
 ### Added

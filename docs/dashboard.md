@@ -210,7 +210,7 @@ sleep_entity: sensor.your_phone_last_sleep_asleep
 screen_entity: sensor.your_phone_screen_time_today
 ```
 
-With `screen_time_today` the card estimates where the minutes fell between two syncs, and marks those numbers with `~`. For minutes that are exact, give it a sensor that is on while the screen is on, such as `binary_sensor.your_phone_interactive` of Home Assistant's Companion app. Its [README](https://github.com/owen282000/life-dashboard-before-bed-card#works-with-any-sensor) lists the sensors it reads.
+With `screen_time_today` the card estimates where the minutes fell between two syncs, and marks those numbers with `~`. For minutes that are exact, give it `sensor.your_phone_screen_time_timeline`, which a phone has once its app sends the use per quarter of an hour ([Per time slot](entities.md#per-time-slot)): the card then also names the apps of the last hour, and compares 30 nights whatever the recorder keeps. A sensor that is on while the screen is on, such as `binary_sensor.your_phone_interactive` of Home Assistant's Companion app, gives exact minutes too, without the apps. Its [README](https://github.com/owen282000/life-dashboard-before-bed-card#works-with-any-sensor) lists the sensors it reads.
 
 ## Two phones
 

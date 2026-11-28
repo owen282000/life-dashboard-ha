@@ -93,6 +93,7 @@ Android only. [Screen time](#screen-time) below explains them.
 | `screen_time_yesterday` | h | `date`, `app_count`, `top_apps`, `apps` |
 | `most_used_app_today` | the app's name | `package`, `minutes`, `date` |
 | `<app>_screen_time`, one per app, [disabled](#per-app) until you enable it | h | `app`, `package`, `date`, `week_minutes` |
+| `screen_time_timeline`, once the app sends use per time slot | timestamp of the newest slot | `slot_minutes`, `since`, `slots` (see [Per time slot](#per-time-slot)) |
 
 When **Apps to send** in the app leaves some apps out, `screen_time_today` and `screen_time_yesterday` count only the apps that are sent, and carry the total of every app as `all_apps_minutes`.
 
@@ -366,6 +367,41 @@ actions:
     target:
       entity_id: media_player.living_room_tv
 ```
+
+### Per time slot
+
+The day sensors say how long the phone was used, not when. An app that sends the use per quarter of an hour gets one more sensor, `screen_time_timeline`, for a card that draws when the phone was in use, such as the [Life Dashboard Before Bed Card](https://github.com/owen282000/life-dashboard-before-bed-card). It appears with the first sync that carries slots; a phone whose app doesn't send them yet has no such sensor.
+
+Its state is the start of the newest slot with use. What a card reads is in three attributes:
+
+| Attribute | What it holds |
+|---|---|
+| `slot_minutes` | How long a slot is, 15 unless the app says otherwise. |
+| `since` | Where the slots start: the beginning of the oldest day that is kept. An evening after it without slots had no use; an evening before it is unknown. |
+| `slots` | The slots with use, oldest first. Each has `start` (an instant in Home Assistant's time zone, with its offset), `minutes` to one decimal, and `apps`: a list of `package`, `name` and `minutes`, most used first. |
+
+```yaml
+slot_minutes: 15
+since: "2026-10-20T00:00:00+02:00"
+slots:
+  - start: "2026-11-19T23:15:00+01:00"
+    minutes: 12.4
+    apps:
+      - package: com.google.android.youtube
+        name: YouTube
+        minutes: 9.1
+      - package: com.whatsapp
+        name: WhatsApp
+        minutes: 3.3
+```
+
+- **The last eight days are whole**, today included, with the apps of every slot.
+- **Older days, up to 31 back, keep only the evening**: the slots in the three hours before each [main night](#sleep-stages) the integration knows, with their `minutes` and without `apps`. A day no night followed, or a phone that sends no sleep, has nothing older than the eight days. That keeps the state small: a phone in use ten hours a day comes to 65 to 90 KB, a lighter one to less than 50.
+- **The integration keeps the slots itself**, 31 days of them, so the sensor is whole again after a restart and doesn't depend on how many days the recorder keeps. The three attributes stay out of the recorder; the sensor's history holds its state only.
+- **Every sync replaces the days it carries.** A day the app sends without slots leaves the ones that are kept alone, and a row that isn't a time and a number is left out, like an app row is.
+- An app you leave out of **Apps to send** is in no slot, since it never reaches Home Assistant. The slot's `minutes` still count all use, so they can be more than its apps add up to.
+- The app sends a slot's apps by package. The name comes from the day's app list; an app with less than a minute that day isn't in that list, and gets the name it had before or one made from its package.
+- Removing the phone removes its slots.
 
 ## A dashboard to start from
 
