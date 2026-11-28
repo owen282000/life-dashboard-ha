@@ -55,7 +55,7 @@ def _request_signature(secret: str, body: bytes) -> str:
 
 
 def test_the_files_are_one_set() -> None:
-    assert EXCHANGES["version"] == ANSWERS["version"] == 1
+    assert EXCHANGES["version"] == ANSWERS["version"] == 2
     for vectors in (EXCHANGES, ANSWERS):
         assert vectors["response_key_label"].encode() == RESPONSE_KEY_LABEL
         names = [case["name"] for case in vectors["cases"]]

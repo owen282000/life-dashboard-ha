@@ -361,6 +361,9 @@
       "app_screen_time": {
         "name": "{app} screen time"
       },
+      "screen_time_timeline": {
+        "name": "Screen time timeline"
+      },
       "last_health_sync": {
         "name": "Last health sync"
       },

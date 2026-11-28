@@ -45,3 +45,5 @@ The apps keep building their own payloads: the vectors pin what happens to bytes
 A change to the protocol starts here: add or change a case, raise `version` in both files, and make `tests/test_vectors.py` pass. That test recomputes every signature with `hashlib` alone, runs every exchange through the webhook handler, and runs every answer through the phone's check as `tests/phone.py` writes it out. Then copy the files to the apps.
 
 Version 1 covers the signatures in both directions, the answer, the signed body and the phone's decision on an answer. The rules for `sequence`, late payloads and what a payload does to the sensors are not in it yet.
+
+Version 2 adds one exchange, `screen-time-sync-with-slots`: a screen time sync that carries the use per time slot (`slot_minutes` and `slots` per day). It pins the bytes of such a payload and that it is taken; nothing about the signatures or the answer changed.

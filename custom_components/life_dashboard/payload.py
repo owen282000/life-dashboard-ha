@@ -33,7 +33,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from .workout_types import WORKOUT_TYPES
 
@@ -120,6 +120,9 @@ _SYNC_KEYS: Final = frozenset({KEY_LAST_HEALTH_SYNC, KEY_LAST_SCREEN_TIME_SYNC})
 # so an app missing from a newer day reads 0 instead of keeping what it had, and the
 # ordering rule keeps one entry instead of one per package.
 KEY_SCREEN_TIME_APPS: Final = "screen_time_apps"
+# The use per time slot of the last weeks, which timeline.py keeps and builds: the one
+# update that does not come out of parse_payload, because it is read from a store.
+KEY_SCREEN_TIME_TIMELINE: Final = "screen_time_timeline"
 
 # The exercise sensors. Last workout comes from the exercise records of a payload; the
 # two day sums come from the sessions the ledger keeps (workouts.py), so neither is made
@@ -736,16 +739,7 @@ def _parse_screen_time(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
     of those, or "none" when the filter left no app of today.
     """
     updates: list[SensorUpdate] = []
-    days: dict[date, dict[str, Any]] = {}
-    entries = data.get("screen_time")
-    if isinstance(entries, list):
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            try:
-                days[_parse_date(entry.get("date"))] = entry
-            except ValueError:
-                continue
+    days = screen_time_days(data)
 
     if days:
         today = max(days)
@@ -811,6 +805,101 @@ def _parse_screen_time(data: dict[str, Any], tz: tzinfo) -> list[SensorUpdate]:
 
     updates.append(_sync_update(data, KEY_LAST_SCREEN_TIME_SYNC, tz))
     return updates
+
+
+def screen_time_days(data: dict[str, Any]) -> dict[date, dict[str, Any]]:
+    """The day entries of a screen time payload by their date; the unreadable left out."""
+    days: dict[date, dict[str, Any]] = {}
+    entries = data.get("screen_time")
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            try:
+                days[_parse_date(entry.get("date"))] = entry
+            except ValueError:
+                continue
+    return days
+
+
+#: How long a slot is when a day does not say.
+DEFAULT_SLOT_MINUTES: Final = 15
+# A day of quarters is 96 slots, 100 when the clock goes back. The bounds are for a
+# payload that is wrong: what is kept ends up in one sensor's state.
+_MAX_DAY_SLOTS: Final = 300
+_MAX_SLOT_APPS: Final = 25
+
+
+class Slot(NamedTuple):
+    """The use in one slot of a day: its start, its minutes, and the minutes per package."""
+
+    start: datetime
+    minutes: float
+    apps: dict[str, float]
+
+
+def _slot_amount(value: Any) -> float | None:
+    """Minutes of use to one decimal, or None for what is not an amount above zero."""
+    try:
+        minutes = _number(value)
+    except ValueError:
+        return None
+    if not math.isfinite(minutes) or round(minutes, 1) <= 0:
+        return None
+    return round(float(minutes), 1)
+
+
+def slot_minutes(entry: dict[str, Any]) -> float | int:
+    """How long the slots of a screen time day are, in minutes: `slot_minutes`, or a
+    quarter of an hour when the day does not say. Raises ValueError for a length that
+    is not a number from 1 to 60, which leaves the day's slots unreadable."""
+    if "slot_minutes" not in entry:
+        return DEFAULT_SLOT_MINUTES
+    length = _number(entry.get("slot_minutes"))
+    if not math.isfinite(length) or not 1 <= length <= 60:
+        raise ValueError(f"not a slot length: {length!r}")
+    return int(length) if length == int(length) else length
+
+
+def slots(entry: dict[str, Any]) -> list[Slot] | None:
+    """The use per time slot of a screen time day, oldest first.
+
+    None for a day without `slots`, which an older app sends and which says nothing
+    about the day; an empty list for a day that was sent with no use in it. A row that
+    is not a time and a number above zero is left out, like an app row is, and so is an
+    app in a slot without a package or without minutes. A slot sent twice counts once,
+    as the row that came last.
+    """
+    rows = entry.get("slots")
+    if not isinstance(rows, list):
+        return None
+    try:
+        slot_minutes(entry)
+    except ValueError:
+        return None
+    usable: dict[datetime, Slot] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            start = parse_instant(row.get("start"))
+        except ValueError:
+            continue
+        if (minutes := _slot_amount(row.get("minutes"))) is None:
+            continue
+        apps: dict[str, float] = {}
+        listed = row.get("apps")
+        for app in listed if isinstance(listed, list) else []:
+            if not isinstance(app, dict):
+                continue
+            package = app.get("package")
+            if not isinstance(package, str) or not package:
+                continue
+            if (amount := _slot_amount(app.get("minutes"))) is not None:
+                apps[package] = round(apps.get(package, 0) + amount, 1)
+        most_used = sorted(apps.items(), key=lambda item: (-item[1], item[0]))[:_MAX_SLOT_APPS]
+        usable[start] = Slot(start, minutes, dict(most_used))
+    return sorted(usable.values())[-_MAX_DAY_SLOTS:]
 
 
 # The package segments the Android app skips when it makes a name up for a package it

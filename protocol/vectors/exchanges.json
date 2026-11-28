@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "response_key_label": "life-dashboard-response-v1",
   "integration": {
     "version": "1.3.0",
@@ -130,6 +130,24 @@
         "answer_signature": "sha256=ffb4c73a13dab684c3fc1e8ac0b98c91d1b8030080fe71dc0c3cb8f87d0d9973",
         "body": "{\"life_dashboard_signed\":1,\"answer\":\"{\\\"life_dashboard\\\":{\\\"version\\\":\\\"1.3.0\\\",\\\"writeback\\\":1,\\\"signed_body\\\":1},\\\"writeback\\\":{\\\"in_reply_to\\\":\\\"sha256=c7c5bb23c9b8fba7e0e3d13b38bf96aec1f954c561c98952e098f3152bd63fb4\\\",\\\"issued_at\\\":\\\"2026-11-20T12:00:00Z\\\",\\\"configured\\\":[]}}\",\"signature\":\"sha256=ffb4c73a13dab684c3fc1e8ac0b98c91d1b8030080fe71dc0c3cb8f87d0d9973\"}",
         "x_signature": "sha256=e072cc5a9e61b10e6dda1136a92b863001c86a99bb3025c76c88497a481996ac"
+      }
+    },
+    {
+      "name": "screen-time-sync-with-slots",
+      "about": "A screen time sync whose days carry slot_minutes and slots: the use per quarter of an hour, per app, with each start as an instant with its offset and minutes to one decimal. Only slots with use are sent, so a day without any has an empty list. It is taken like any screen time sync, also by an integration that does not read slots yet.",
+      "secret": "5f1d3c9a7be0426884d2a6c1f09b73e5d8a4c2b6e1f70935a8c6d4b2e0f19375",
+      "request": {
+        "body": "{\"timestamp\":\"2026-11-20T11:59:58Z\",\"app_version\":\"1.33.0\",\"device\":\"Google Pixel 8\",\"source\":\"screen_time\",\"screen_time\":[{\"date\":\"2026-11-20\",\"total_screen_time_minutes\":7,\"apps\":[{\"package\":\"com.whatsapp\",\"name\":\"WhatsApp\",\"minutes\":6}],\"slot_minutes\":15,\"slots\":[{\"start\":\"2026-11-20T08:00:00+01:00\",\"minutes\":6.5,\"apps\":[{\"package\":\"com.whatsapp\",\"minutes\":6.5}]}]},{\"date\":\"2026-11-19\",\"total_screen_time_minutes\":196,\"apps\":[{\"package\":\"com.google.android.youtube\",\"name\":\"YouTube\",\"minutes\":141},{\"package\":\"com.whatsapp\",\"name\":\"WhatsApp\",\"minutes\":55}],\"slot_minutes\":15,\"slots\":[{\"start\":\"2026-11-19T23:15:00+01:00\",\"minutes\":12.4,\"apps\":[{\"package\":\"com.google.android.youtube\",\"minutes\":9.1},{\"package\":\"com.whatsapp\",\"minutes\":3.3}]},{\"start\":\"2026-11-19T23:30:00+01:00\",\"minutes\":0.4,\"apps\":[{\"package\":\"com.whatsapp\",\"minutes\":0.4}]}]},{\"date\":\"2026-11-18\",\"total_screen_time_minutes\":0,\"apps\":[],\"slot_minutes\":15,\"slots\":[]}]}",
+        "signature": "sha256=0f3a9a8b63c325efa21b8a79ad13f9f3071f67e28f05f2015511c03640fc7511"
+      },
+      "expect": {
+        "status": 200,
+        "content_type": "application/json",
+        "signed_body": false,
+        "answer": "{\"life_dashboard\":{\"version\":\"1.3.0\",\"writeback\":1,\"signed_body\":1},\"writeback\":{\"in_reply_to\":\"sha256=0f3a9a8b63c325efa21b8a79ad13f9f3071f67e28f05f2015511c03640fc7511\",\"issued_at\":\"2026-11-20T12:00:00Z\",\"configured\":[]}}",
+        "answer_signature": "sha256=297324b96eec2658e5903cf22ebbc39f200bec8bf691fa3167554e47ff96c85c",
+        "body": "{\"life_dashboard\":{\"version\":\"1.3.0\",\"writeback\":1,\"signed_body\":1},\"writeback\":{\"in_reply_to\":\"sha256=0f3a9a8b63c325efa21b8a79ad13f9f3071f67e28f05f2015511c03640fc7511\",\"issued_at\":\"2026-11-20T12:00:00Z\",\"configured\":[]}}",
+        "x_signature": "sha256=297324b96eec2658e5903cf22ebbc39f200bec8bf691fa3167554e47ff96c85c"
       }
     },
     {
