@@ -6,6 +6,19 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A workout uses the app's own figures for the session when the app sends them: `kcal` for
+  `active_calories` and `meters` for `distance_km`, with the pace or speed that follows from that
+  distance. They are the phone's figure for that one session, counted once however many apps
+  wrote records during it, so they go before what the integration adds up from the records. That
+  also ends the estimate for a watch that writes its calories per hour or per day, as Samsung
+  Health and Coros do. A workout without them, and every other detail, is read from the records
+  as before, and a figure that cannot be right is ignored. A past workout that is sent again
+  with these figures keeps its other details. Needs an app version that sends the two fields.
+  Thanks to @ak111pro, whose workout details in
+  [#31](https://github.com/owen282000/life-dashboard-ha/pull/31) this builds on.
+
 ## [1.7.0] - 2026-11-29
 
 ### Added

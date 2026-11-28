@@ -137,8 +137,8 @@ Both minutes sensors carry the day as `date`, and every session of that day in `
 
 | Attribute | What it is |
 |---|---|
-| `active_calories`, `total_calories` | kcal during the workout |
-| `distance_km` | From the distance records, or the sum of the laps when there are none |
+| `active_calories`, `total_calories` | kcal during the workout. `active_calories` is the app's own figure for the session when it sends one |
+| `distance_km` | The app's own figure for the session when it sends one, else from the distance records, or the sum of the laps when there are none |
 | `pace_min_per_km`, `pace` | Running, treadmill, walking and hiking: minutes per km as a number (`5.2`) and as `5:12` |
 | `speed_kmh` | Biking and stationary biking |
 | `heart_rate_avg`, `heart_rate_min`, `heart_rate_max` | bpm, from every sample during the workout |
@@ -165,7 +165,8 @@ cadence_spm: 160
 ```
 
 - **One app's figures.** Calories, distance and steps are never added up across apps, because a phone and a watch often both write the same walk. The app that wrote the workout counts; when it wrote none, the app with the most. Heart rate takes every app's samples, since two copies of a sample do not change an average.
-- **Records across the edges.** A record that is partly inside the workout counts for the part that is: 100 kcal from 06:40 to 07:20 is 50 kcal for a run that started at 07:00.
+- **The session's own figures.** An app that sends them puts `kcal` (active calories) and `meters` (distance) on the workout itself: the phone's own figure for that session, counted once however many apps wrote records during it. When they are there, `active_calories` and `distance_km` are those figures, and the pace or speed follows from that distance. Everything else, and a workout without them, is read from the records as described below. A figure that cannot be right, such as a negative one, is ignored, and so is 0: the records count then.
+- **Records across the edges.** A record that is partly inside the workout counts for the part that is: 100 kcal from 06:40 to 07:20 is 50 kcal for a run that started at 07:00. For a watch that writes its calories per hour or per day, as Samsung Health and Coros do, that makes the workout's calories an estimate: a run of 50 minutes gets 50 minutes' worth of the hour, whatever part of it was really burned while running. With the session's own `kcal` there is no estimate, because the figure is used as it is.
 - **Late records.** A watch can upload a workout's heart rate hours later, and a phone that syncs every 15 minutes sends the first part of a run before the run itself. The details follow whenever the records come: the integration keeps the records of the kept workouts, and those of the last 6 hours for a workout still to come. A record sent again or edited replaces itself, and one the phone reports as deleted leaves the details.
 - **Buckets.** With a [data resolution](https://github.com/owen282000/life-dashboard-companion-app/blob/main/docs/webhook.md#data-resolution) set for heart rate or for calories, distance and steps, the buckets are read instead, a heart rate bucket weighted by its samples.
 - **Older workouts.** On `last_workout`, the details of a workout older than yesterday, such as from a backfill, come from the records in the same payload only. As a [past workout](#past-workouts-as-data) it also gets the records of the payloads around it.
