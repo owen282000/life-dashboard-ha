@@ -1068,6 +1068,23 @@ def test_every_emitted_key_has_a_spec() -> None:
                     "distance_meters": 1.0,
                     "active_calories": 1.0,
                     "total_calories": 1.0,
+                    "floors_climbed": 1.0,
+                    "elevation_gained_meters": 1.0,
+                    "wheelchair_pushes": 1,
+                    "time_in_daylight_minutes": 1.0,
+                }
+            ],
+        },
+        {
+            "timestamp": "2026-09-15T16:55:02Z",
+            "source": "healthkit_ios",
+            "activity_rings": [
+                {
+                    "date": "2026-09-15",
+                    "move_kcal": 1.0,
+                    "move_minutes": 1.0,
+                    "exercise_minutes": 1.0,
+                    "stand_hours": 1.0,
                 }
             ],
         },
@@ -1098,6 +1115,15 @@ def test_every_emitted_key_has_a_spec() -> None:
             "basal_metabolic_rate": [{"kilocalories_per_day": 1600.0, "time": time}],
             "vo2_max": [{"vo2_ml_per_min_per_kg": 40.0, "time": time}],
             "height": [{"meters": 1.8, "time": time}],
+            "power": [{"watts": 200.0, "time": time}],
+            "cycling_pedaling_cadence": [{"rpm": 85.0, "time": time}],
+            "steps_cadence": [{"steps_per_minute": 160.0, "time": time}],
+            "walking_speed": [{"meters_per_second": 1.3, "end_time": time}],
+            "walking_step_length": [{"meters": 0.7, "end_time": time}],
+            "walking_asymmetry": [{"percentage": 2.0, "end_time": time}],
+            "walking_double_support": [{"percentage": 28.0, "end_time": time}],
+            "walking_steadiness": [{"percentage": 80.0, "end_time": time}],
+            "sleeping_wrist_temperature": [{"celsius": 35.4, "end_time": time}],
         }
     )
 

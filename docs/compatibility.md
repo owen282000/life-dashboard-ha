@@ -14,7 +14,7 @@ A minor version adds things: a sensor, an attribute, a statistic, a setting with
 
 ## The long-term statistics
 
-- One external statistic per type per phone, `life_dashboard:<entry ID in lowercase>_<key>`, with the keys and units in [entities.md](entities.md#history): day sums for steps, distance (km), energy (kcal), sleep, workouts, mindfulness and screen time (h), water (L) and each enabled app's screen time (h), and hourly mean, minimum and maximum for the measured types, and a mean per wake date for the sleep stages (h), one row each, at local noon.
+- One external statistic per type per phone, `life_dashboard:<entry ID in lowercase>_<key>`, with the keys and units in [entities.md](entities.md#history): day sums for steps, distance (km), energy (kcal), floors, elevation (m), wheelchair pushes, time in daylight (h), the activity rings (kcal and h), sleep, workouts, mindfulness and screen time (h), water (L) and each enabled app's screen time (h), and hourly mean, minimum and maximum for the measured types, and a mean per wake date for the sleep stages (h), one row each, at local noon.
 - A statistic keeps its ID, its unit and whether it is a sum or a mean. A day is a local day in Home Assistant's time zone. Its running sum carries on: an update, a backfill sent again or a correction never makes it jump.
 - Removing a phone leaves its statistics in the recorder, and a phone you add later can take them over ([pairing.md](pairing.md#taking-over-the-history-of-a-removed-phone)).
 - Statistics may be added.

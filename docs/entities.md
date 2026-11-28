@@ -28,6 +28,35 @@ These come from Health Connect's own deduplicated figures, or HealthKit's statis
 | `distance_today` | km |
 | `active_calories_today` | kcal |
 | `total_calories_today` | kcal |
+| `floors_climbed_today` | floors |
+| `elevation_gained_today` (Android) | m |
+| `wheelchair_pushes_today` (Android) | pushes |
+| `time_in_daylight_today` (iPhone) | min |
+
+### Activity rings
+
+iPhone only. The three rings of the Activity app for today, each with the day as `date` and its goal as `goal`. The goal is left out when Apple Health has none for that day, and a day on which the rings were paused carries `paused: true`.
+
+| Sensor | Unit | What it holds |
+|---|---|---|
+| `move_ring_today` | kcal | Active energy toward the Move goal |
+| `exercise_ring_today` | min | Minutes toward the Exercise goal |
+| `stand_ring_today` | h | Hours with at least a minute of standing |
+| `move_ring_time_today` | min | Move minutes, for someone whose Move ring counts time instead of energy; it takes the place of `move_ring_today` |
+
+The phone sends a day again whenever its rings changed, and the newer figures replace the day's. Like the day totals they start again at 0 at midnight, without waiting for a sync; the goal comes back with the day's first figures.
+
+```yaml
+# How far the Move ring is, as a percentage.
+template:
+  - sensor:
+      - name: Move ring
+        unit_of_measurement: "%"
+        state: >-
+          {% set goal = state_attr('sensor.owen_s_iphone_move_ring_today', 'goal') %}
+          {{ (states('sensor.owen_s_iphone_move_ring_today') | float(0) / goal * 100) | round
+             if goal else none }}
+```
 
 ### Latest reading
 
@@ -46,6 +75,25 @@ Each holds the newest record, with the time it describes as `measured_at`, the a
 | `oxygen_saturation` | % | | `body_water_mass` | kg |
 | `basal_metabolic_rate` | kcal/d | | `vo2_max` | mL/min/kg |
 | `height` | m | | `speed` | m/s |
+
+Three more come from the samples a bike computer, a power meter or a watch writes during a workout on Android:
+
+| Sensor | Unit |
+|---|---|
+| `power` | W |
+| `cycling_pedaling_cadence` | rpm |
+| `steps_cadence` | steps/min |
+
+And six from what an iPhone or an Apple Watch measures by itself. Each covers a stretch of time, and `measured_at` is the end of it:
+
+| Sensor | Unit | What it is |
+|---|---|---|
+| `walking_speed` | m/s | How fast you walk on level ground |
+| `walking_step_length` | m | The length of a step |
+| `walking_asymmetry` | % | The share of steps where one foot is faster than the other |
+| `walking_double_support` | % | The share of a walk with both feet on the ground |
+| `walking_steadiness` | % | Apple's score for how steady you walk, with its `classification` (`ok`, `low` or `very_low`) as an attribute |
+| `sleeping_wrist_temperature` | °C | The temperature at the wrist during the night. `skin_temperature_delta` is a difference from your baseline; this is the temperature itself |
 
 **Heart rate variability** is the measure each phone's health store keeps: RMSSD from Health Connect on Android, SDNN from Apple Health on an iPhone. Both are in milliseconds, but they are calculated differently, so compare a phone with itself rather than with the other kind. Every phone has its own entry, so the two never mix. Only if you move from Android to an iPhone and keep using the same entry does the line jump at the switch; add the new phone as a new entry to keep them apart.
 
@@ -105,7 +153,7 @@ When **Apps to send** in the app leaves some apps out, `screen_time_today` and `
 
 ### What gets no sensor
 
-Seven of the 34 Health Connect types are event-like: mindfulness sessions, sexual activity and the cycle tracking types (period, flow, intermenstrual bleeding, ovulation tests, cervical mucus). A single value can't represent them honestly, so they get no sensor. Mindfulness does count toward the [day statistics](#history). Meals are event-like too, and get [sensors](#nutrition-sensors) for what was eaten today. Workouts are event-like too, and get [sensors](#exercise) that show the last one and the sessions of the last two days.
+Eight of the 41 Health Connect types are event-like: mindfulness sessions, sexual activity, the cycle tracking types (period, flow, intermenstrual bleeding, ovulation tests, cervical mucus) and planned workouts. A single value can't represent them honestly, so they get no sensor. A planned workout is a plan rather than a measurement, and the phone sends only the plans that changed, so one payload can't say which workout is next. Mindfulness does count toward the [day statistics](#history). Meals are event-like too, and get [sensors](#nutrition-sensors) for what was eaten today. Workouts are event-like too, and get [sensors](#exercise) that show the last one and the sessions of the last two days.
 
 For the raw records, add a second webhook URL in the app that points at your own backend or at an automation with a webhook trigger. Neither this integration nor MQTT passes them on.
 
@@ -415,13 +463,15 @@ A sensor can only hold now, so on its own a year of backfilled readings would al
 | Statistic | What it holds |
 |---|---|
 | `steps`, `distance` (km), `active_calories`, `total_calories` (kcal) | The day's total, from the app's daily totals. |
+| `floors_climbed` (floors), `elevation_gained` (m), `wheelchair_pushes` (pushes), `time_in_daylight` (h) | The day's total, from the app's daily totals as well. Elevation and wheelchair pushes are Android's, time in daylight is the iPhone's. |
+| `move_ring` (kcal), `exercise_ring` (h), `stand_ring` (h), `move_ring_time` (h) | An iPhone's [activity rings](#activity-rings) per day. A day that is sent again replaces itself. |
 | `sleep_minutes`, `exercise_minutes`, `mindfulness_minutes` | The day's total in hours (the IDs keep their old names), from the sessions that ended that day. A workout that crosses midnight counts whole on the day it ended here, where the [exercise sensors](#exercise) split it. |
 | `hydration_total` | Liters drunk that day. |
 | `nutrition_calories` (kcal), `nutrition_protein`, `nutrition_carbs`, `nutrition_fat` (g) | What was eaten that day, from the meals that ended that day. |
 | `screen_time` | Hours on the phone that day. Every sync carries the last seven days, so a day that was still running when it was sent is corrected by the next one. |
 | `app_<package>` | Hours in one app that day, for each app whose [sensor](#per-app) you enabled. |
 | `sleep_deep`, `sleep_light`, `sleep_rem`, `sleep_awake`, `sleep_asleep` | Hours of the [main night](#sleep-stages) of a wake date, one row per date as a mean: chart them with `stat_types: mean`, per day, week or month. A date with no main night, or a stage its source doesn't report, has no row. |
-| `heart_rate`, `weight`, `blood_pressure_systolic`, `blood_pressure_diastolic` and every other value in the [latest reading](#latest-reading) table except sleep and the last drink | Mean, minimum and maximum per hour. |
+| `heart_rate`, `weight`, `blood_pressure_systolic`, `blood_pressure_diastolic` and every other value in the [latest reading](#latest-reading) tables except sleep and the last drink | Mean, minimum and maximum per hour. An iPhone's walking measures and wrist temperature count in the hour their stretch ended. |
 
 A day without data has no row, rather than a zero. Each statistic's ID is `life_dashboard:<entry>_<statistic>`, where `<entry>` is the phone's config entry ID in lowercase, and its name is the device name followed by the statistic, such as "Owen's Pixel steps".
 
@@ -439,7 +489,7 @@ entities:
   - life_dashboard:<entry>_steps   # pick "Owen's Pixel steps" from the picker
 ```
 
-Distance is stored in km, and sleep, workouts, mindfulness and screen time in hours, so a statistics graph reads 42 km and 7.5 h without any setting. Home Assistant can't convert the unit of an external statistic in a graph, which is why they are stored that way. Steps, calories, water and weight keep steps, kcal, L and kg.
+Distance is stored in km, and sleep, workouts, mindfulness, screen time, time in daylight and the Exercise ring in hours, so a statistics graph reads 42 km and 7.5 h without any setting. Home Assistant can't convert the unit of an external statistic in a graph, which is why they are stored that way. Steps, calories, water and weight keep steps, kcal, L and kg.
 
 <p align="center">
   <img src="screenshots/statistics.png" alt="Two statistics graph cards fed by the integration: steps per week as bars, and heart rate per day as a line with its min and max band" width="520">
