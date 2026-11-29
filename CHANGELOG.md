@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
 ### Added
 
 - A workout uses the app's own figures for the session when the app sends them: `kcal` for
@@ -15,11 +17,12 @@ All notable changes to this integration are documented here. The format follows
   also ends the estimate for a watch that writes its calories per hour or per day, as Samsung
   Health and Coros do. A workout without them, and every other detail, is read from the records
   as before, and a figure that cannot be right is ignored. A past workout that is sent again
-  with these figures keeps its other details. Needs an app version that sends the two fields.
-  Thanks to @ak111pro, whose workout details in
+  with these figures keeps its other details. Needs Android app 1.36.0 or iPhone app 1.15.0,
+  the versions that send the two fields. Thanks to @ak111pro, whose workout details in
   [#31](https://github.com/owen282000/life-dashboard-ha/pull/31) this builds on.
 - Sensors and long-term statistics for the types the apps are adding. Each sensor appears the
-  first time a phone sends its type, so nothing changes before the app version that does.
+  first time a phone sends its type, so nothing changes before the app version that does:
+  Android app 1.36.0 and iPhone app 1.15.0.
   - Day totals, next to steps and distance: `floors_climbed_today`, and on Android
     `elevation_gained_today` (m) and `wheelchair_pushes_today`, on an iPhone
     `time_in_daylight_today` (min). Each has its day statistic.
