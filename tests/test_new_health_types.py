@@ -224,6 +224,7 @@ def test_the_android_samples_become_latest_values() -> None:
         ("walking_double_support", "%", None),
         ("walking_steadiness", "%", None),
         ("sleeping_wrist_temperature", "°C", "temperature"),
+        ("breathing_disturbances", "events/h", None),
         ("move_ring_today", "kcal", None),
         ("move_ring_time_today", "min", "duration"),
         ("exercise_ring_today", "min", "duration"),
@@ -745,3 +746,113 @@ def test_every_new_sensor_has_a_name_and_an_icon_in_both_languages() -> None:
         assert icons[key]["default"].startswith("mdi:"), key
         assert english[key]["name"] and german[key]["name"], key
         assert english[key]["name"] != german[key]["name"] or key == "power", key
+
+
+# --- Breathing disturbances -----------------------------------------------------
+
+# One record per night, for the whole of it: asleep at 22:40 the evening before, awake at
+# 06:30. Apple Health's figure, per hour of sleep.
+BREATHING = [
+    {
+        "count": 3.4,
+        "start_time": "2026-10-03T22:40:00Z",
+        "end_time": "2026-10-04T06:30:00Z",
+        "uuid": "breathing-1",
+        "source": APPLE_WATCH,
+    }
+]
+BREATHING_IPHONE = {**IPHONE, "breathing_disturbances": BREATHING}
+
+
+def test_the_breathing_disturbances_of_a_night_are_a_latest_value() -> None:
+    update = _updates(BREATHING_IPHONE)["breathing_disturbances"]
+
+    assert update.value == 3.4
+    # The moment it describes is the waking up, not the falling asleep.
+    assert update.measured_at == datetime(2026, 10, 4, 6, 30, tzinfo=UTC)
+    assert update.attributes == {"source": APPLE_WATCH, "uuid": "breathing-1"}
+
+
+def test_the_newest_night_of_several_is_the_one_shown() -> None:
+    before = {
+        "count": 11.0,
+        "start_time": "2026-10-02T23:00:00Z",
+        "end_time": "2026-10-03T07:00:00Z",
+        "uuid": "breathing-0",
+        "source": APPLE_WATCH,
+    }
+    ledger = Ledger()
+    payload = _iphone(breathing_disturbances=[*BREATHING, before])
+    apply_payload(ledger, payload, tz=TZ)
+
+    assert _updates(payload)["breathing_disturbances"].value == 3.4
+    # Each night in the hour it ended.
+    assert {hour: row.mean for hour, row in ledger.hours["breathing_disturbances"].items()} == {
+        "2026-10-03T07:00:00+00:00": 11.0,
+        "2026-10-04T06:00:00+00:00": 3.4,
+    }
+
+
+def test_a_payload_without_breathing_disturbances_has_none() -> None:
+    """A phone without the watch for it, or an app before 1.15.0, sends no such key."""
+    ledger = Ledger()
+    apply_payload(ledger, IPHONE, tz=TZ)
+
+    assert "breathing_disturbances" not in _updates(IPHONE)
+    assert "breathing_disturbances" not in ledger.hours
+    assert "breathing_disturbances" not in _updates(_iphone(breathing_disturbances=[]))
+    # Everything else of the payload is as it was with the type next to it.
+    without, others = _updates(IPHONE), _updates(BREATHING_IPHONE)
+    del others["breathing_disturbances"]
+    # The night is one record more in the count of the sync.
+    counts = [
+        each.pop(KEY_LAST_HEALTH_SYNC).attributes["record_count"] for each in (without, others)
+    ]
+    assert counts[1] == counts[0] + 1
+    assert others == without
+
+
+def test_a_breathing_record_that_cannot_be_read_is_left_out() -> None:
+    unreadable = [
+        {**BREATHING[0], "count": "many"},
+        {**BREATHING[0], "count": None},
+        {"count": 5.0, "uuid": "breathing-2", "source": APPLE_WATCH},
+    ]
+    assert "breathing_disturbances" not in _updates(_iphone(breathing_disturbances=unreadable))
+
+
+async def test_breathing_disturbances_in_home_assistant(
+    hass: HomeAssistant, hass_client_no_auth, phones
+) -> None:
+    from homeassistant.components.recorder.statistics import async_list_statistic_ids
+
+    pixel, iphone = phones
+    client = await hass_client_no_auth()
+    # The Android phone sends everything it has, and that is not this.
+    await _post(hass, client, PIXEL, ANDROID)
+    await _post(hass, client, PHONE, IPHONE)
+    assert hass.states.get("sensor.owen_s_iphone_breathing_disturbances") is None
+
+    await _post(hass, client, PHONE, {**BREATHING_IPHONE, "timestamp": "2026-10-04T12:15:00Z"})
+    await async_wait_recording_done(hass)
+
+    state = hass.states.get("sensor.owen_s_iphone_breathing_disturbances")
+    assert (state.state, state.attributes["unit_of_measurement"]) == ("3.4", "events/h")
+    assert "device_class" not in state.attributes
+    assert state.attributes["measured_at"] == "2026-10-04T06:30:00+00:00"
+    assert state.attributes["source"] == APPLE_WATCH
+    assert hass.states.get("sensor.owen_s_pixel_breathing_disturbances") is None
+    # The sensors that were there stay as they were.
+    assert _sensor(hass, "owen_s_iphone_sleeping_wrist_temperature") == ("35.42", "°C")
+
+    listed = {item["statistic_id"]: item for item in await async_list_statistic_ids(hass)}
+    sid = statistic_id(iphone, "breathing_disturbances")
+    assert listed[sid]["statistics_unit_of_measurement"] == "events/h"
+    assert listed[sid]["has_sum"] is False
+    assert statistic_id(pixel, "breathing_disturbances") not in listed
+    hours = statistics_during_period(
+        hass, datetime(2020, 1, 1, tzinfo=UTC), None, {sid}, "hour", None, {"mean", "min", "max"}
+    )[sid]
+    assert [(row["start"], row["mean"], row["min"], row["max"]) for row in hours] == [
+        (datetime(2026, 10, 4, 6, tzinfo=UTC).timestamp(), 3.4, 3.4, 3.4)
+    ]

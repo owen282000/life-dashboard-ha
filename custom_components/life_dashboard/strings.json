@@ -279,6 +279,9 @@
       "sleeping_wrist_temperature": {
         "name": "Sleeping wrist temperature"
       },
+      "breathing_disturbances": {
+        "name": "Breathing disturbances"
+      },
       "steps_today": {
         "name": "Steps today"
       },
