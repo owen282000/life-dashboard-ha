@@ -463,6 +463,19 @@ views:
               - entity: life_dashboard:<entry>_heart_rate
                 name: Heart rate
                 color: red
+          # Only shows lines when the phone sends blood pressure; remove it if yours doesn't.
+          - type: statistics-graph
+            title: Blood pressure
+            chart_type: line
+            period: day
+            days_to_show: 30
+            stat_types:
+              - mean
+            entities:
+              - entity: life_dashboard:<entry>_blood_pressure_systolic
+                name: Systolic
+              - entity: life_dashboard:<entry>_blood_pressure_diastolic
+                name: Diastolic
 
       # Activity: the day totals as long-term statistics.
       - type: grid
