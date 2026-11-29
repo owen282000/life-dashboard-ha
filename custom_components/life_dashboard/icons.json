@@ -28,6 +28,9 @@
       "sleeping_wrist_temperature": {
         "default": "mdi:thermometer"
       },
+      "breathing_disturbances": {
+        "default": "mdi:lungs"
+      },
       "floors_climbed_today": {
         "default": "mdi:stairs-up"
       },

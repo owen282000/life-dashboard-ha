@@ -279,6 +279,9 @@
       "sleeping_wrist_temperature": {
         "name": "Handgelenktemperatur im Schlaf"
       },
+      "breathing_disturbances": {
+        "name": "Atemstörungen"
+      },
       "steps_today": {
         "name": "Schritte heute"
       },

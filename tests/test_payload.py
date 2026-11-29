@@ -1124,6 +1124,7 @@ def test_every_emitted_key_has_a_spec() -> None:
             "walking_double_support": [{"percentage": 28.0, "end_time": time}],
             "walking_steadiness": [{"percentage": 80.0, "end_time": time}],
             "sleeping_wrist_temperature": [{"celsius": 35.4, "end_time": time}],
+            "breathing_disturbances": [{"count": 4.2, "end_time": time}],
         }
     )
 

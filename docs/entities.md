@@ -84,7 +84,7 @@ Three more come from the samples a bike computer, a power meter or a watch write
 | `cycling_pedaling_cadence` | rpm |
 | `steps_cadence` | steps/min |
 
-And six from what an iPhone or an Apple Watch measures by itself. Each covers a stretch of time, and `measured_at` is the end of it:
+And seven from what an iPhone or an Apple Watch measures by itself. Each covers a stretch of time, and `measured_at` is the end of it:
 
 | Sensor | Unit | What it is |
 |---|---|---|
@@ -94,6 +94,7 @@ And six from what an iPhone or an Apple Watch measures by itself. Each covers a 
 | `walking_double_support` | % | The share of a walk with both feet on the ground |
 | `walking_steadiness` | % | Apple's score for how steady you walk, with its `classification` (`ok`, `low` or `very_low`) as an attribute |
 | `sleeping_wrist_temperature` | °C | The temperature at the wrist during the night. `skin_temperature_delta` is a difference from your baseline; this is the temperature itself |
+| `breathing_disturbances` | events/h | Apple Health's Breathing Disturbances for the last night: how often the watch saw your breathing interrupted, per hour of sleep. One value per night, and `measured_at` is when you woke up. A few a night is common; the Health app marks a night as elevated or not elevated, and the sensor holds the figure behind that. Needs an Apple Watch Series 9, Ultra 2 or later, worn to bed |
 
 **Heart rate variability** is the measure each phone's health store keeps: RMSSD from Health Connect on Android, SDNN from Apple Health on an iPhone. Both are in milliseconds, but they are calculated differently, so compare a phone with itself rather than with the other kind. Every phone has its own entry, so the two never mix. Only if you move from Android to an iPhone and keep using the same entry does the line jump at the switch; add the new phone as a new entry to keep them apart.
 
@@ -471,7 +472,7 @@ A sensor can only hold now, so on its own a year of backfilled readings would al
 | `screen_time` | Hours on the phone that day. Every sync carries the last seven days, so a day that was still running when it was sent is corrected by the next one. |
 | `app_<package>` | Hours in one app that day, for each app whose [sensor](#per-app) you enabled. |
 | `sleep_deep`, `sleep_light`, `sleep_rem`, `sleep_awake`, `sleep_asleep` | Hours of the [main night](#sleep-stages) of a wake date, one row per date as a mean: chart them with `stat_types: mean`, per day, week or month. A date with no main night, or a stage its source doesn't report, has no row. |
-| `heart_rate`, `weight`, `blood_pressure_systolic`, `blood_pressure_diastolic` and every other value in the [latest reading](#latest-reading) tables except sleep and the last drink | Mean, minimum and maximum per hour. An iPhone's walking measures and wrist temperature count in the hour their stretch ended. |
+| `heart_rate`, `weight`, `blood_pressure_systolic`, `blood_pressure_diastolic` and every other value in the [latest reading](#latest-reading) tables except sleep and the last drink | Mean, minimum and maximum per hour. An iPhone's walking measures, wrist temperature and breathing disturbances count in the hour their stretch ended, which for a night is the hour you woke up. |
 
 A day without data has no row, rather than a zero. Each statistic's ID is `life_dashboard:<entry>_<statistic>`, where `<entry>` is the phone's config entry ID in lowercase, and its name is the device name followed by the statistic, such as "Owen's Pixel steps".
 

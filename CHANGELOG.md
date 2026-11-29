@@ -31,6 +31,11 @@ All notable changes to this integration are documented here. The format follows
   - On an iPhone the latest `walking_speed`, `walking_step_length`, `walking_asymmetry`,
     `walking_double_support`, `walking_steadiness` (with its classification) and
     `sleeping_wrist_temperature`, with mean, minimum and maximum per hour.
+  - On an iPhone `breathing_disturbances` (events/h): Apple Health's Breathing Disturbances for
+    the last night, the interruptions in your breathing per hour of sleep as an Apple Watch
+    measures them. One value per night, at the moment you woke up, with mean, minimum and maximum
+    per hour as a statistic. Needs iPhone app 1.15.0, iOS 18 and an Apple Watch Series 9,
+    Ultra 2 or later.
   - Planned workouts from Health Connect are taken in and counted, and get no sensor: the phone
     sends only the plans that changed, so one payload can't say which workout is next.
 
