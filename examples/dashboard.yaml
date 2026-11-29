@@ -252,8 +252,10 @@ views:
             heading: Sleep
             heading_style: title
             icon: mdi:power-sleep
+          # Hours asleep, the Health app's Time Asleep. A phone that sends no sleep stages has no
+          # last_sleep_asleep; use sensor.your_phone_last_sleep_duration there, which is time in bed.
           - type: gauge
-            entity: sensor.your_phone_last_sleep_duration
+            entity: sensor.your_phone_last_sleep_asleep
             name: Last night
             min: 0
             max: 10
