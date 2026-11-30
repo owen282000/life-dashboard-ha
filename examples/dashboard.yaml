@@ -165,7 +165,7 @@ views:
               {%- endif %}
 
       # Recovery: heart rate variability against its own baseline, resting heart rate
-      # against last week, and VO2 max.
+      # over the last 7 days against the 7 days before, and VO2 max.
       - type: grid
         cards:
           - type: heading
@@ -198,7 +198,7 @@ views:
               columns: 6
           - type: statistic
             entity: life_dashboard:<entry>_resting_heart_rate
-            name: Resting, this week
+            name: Resting, last 7 days
             icon: mdi:heart
             stat_type: mean
             theme: Life Dashboard heart
@@ -210,7 +210,7 @@ views:
               columns: 6
           - type: statistic
             entity: life_dashboard:<entry>_resting_heart_rate
-            name: Resting, last week
+            name: Resting, 7 days before
             icon: mdi:heart-outline
             stat_type: mean
             theme: Life Dashboard heart
@@ -289,7 +289,7 @@ views:
             grid_options:
               columns: 12
           - type: statistics-graph
-            title: Sleep per night
+            title: Sleep per night, by wake-up date
             chart_type: bar
             period: day
             days_to_show: 30
