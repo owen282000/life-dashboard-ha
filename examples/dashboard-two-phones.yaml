@@ -212,7 +212,7 @@ views:
                 name: Second phone
                 color: blue
           - type: statistics-graph
-            title: Sleep per night
+            title: Sleep per night, by wake-up date
             chart_type: bar
             period: day
             days_to_show: 14

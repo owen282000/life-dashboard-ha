@@ -16,7 +16,7 @@ The Health view, in [examples/dashboard.yaml](../examples/dashboard.yaml):
 
 - **Today**: steps, distance, active and total calories, workout time and heart rate as tiles, and the last workout with what was recorded during it: pace, heart rate, calories, steps and laps.
 - **Recovery**: heart rate variability over the last 7 days against your 60-day baseline, resting heart rate over the last 7 days against the 7 before, heart rate variability per week over a year, and VO2 max.
-- **Sleep**: the hours asleep last night on a gauge, the night's breathing and oxygen, the skin temperature against your normal, sleep per night, and the sleep stages per night.
+- **Sleep**: the hours asleep last night on a gauge, the night's breathing and oxygen, the skin temperature against your normal, sleep per night on the date you woke up, and the sleep stages per night.
 - **Training**: workout time this week, last week, this month and the last 4 weeks, today's workouts, workout time per week, and VO2 max per month.
 - **Heart**: resting heart rate on average and per day, heart rate over the last 48 hours, and blood pressure per day when your phone sends it.
 - **Activity**: steps this week and this month, steps per day, distance per week from every activity, and active calories per day.
