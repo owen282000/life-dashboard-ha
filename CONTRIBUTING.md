@@ -12,6 +12,9 @@ python3.13 -m venv .venv
 
 The tests run against the Home Assistant version pinned in `requirements_test.txt`
 through `pytest-homeassistant-custom-component`; nothing needs a running Home Assistant.
+That file is compiled from `requirements_test.in` with a hash for every package, which pip
+checks on install. To change a test dependency, edit `requirements_test.in` and run the `uv pip
+compile` command at the top of `requirements_test.txt`; Dependabot does the same once a week.
 For a live check, `scripts/sync-to-dev-ha.sh` copies the integration into a Home Assistant
 in Docker and restarts it (see the script for the two variables it takes).
 

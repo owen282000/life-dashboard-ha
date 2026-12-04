@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -r requirements_test.txt
+      - run: pip install --require-hashes -r requirements_test.txt
       - run: pytest -q
 
   ruff:
