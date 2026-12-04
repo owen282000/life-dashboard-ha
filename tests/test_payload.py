@@ -21,6 +21,7 @@ from custom_components.life_dashboard.payload import (
     SENSOR_SPECS,
     SensorUpdate,
     is_fallback_label,
+    is_fresh,
     is_heartbeat,
     parse_instant,
     parse_payload,
@@ -89,6 +90,27 @@ def test_response_key_is_derived_not_the_secret() -> None:
     )
     # A request signature can never pass as an answer signature.
     assert response_signature_for("key", body) != signature_for("key", body)
+
+
+@pytest.mark.parametrize(
+    ("timestamp", "fresh"),
+    [
+        ("2026-11-20T12:00:00Z", True),
+        ("2026-11-20T11:50:00Z", True),
+        ("2026-11-20T12:10:00.000Z", True),
+        ("2026-11-20T13:10:00+01:00", True),
+        ("2026-11-20T11:49:59Z", False),
+        ("2026-11-20T12:10:01Z", False),
+        ("2026-11-20T12:00:00", False),
+        ("yesterday", False),
+        (None, False),
+    ],
+)
+def test_is_fresh(timestamp: str | None, fresh: bool) -> None:
+    """Ten minutes either way, the window the phone gives the answer's issued_at."""
+    now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
+    data = {"source": "health_connect"} if timestamp is None else {"timestamp": timestamp}
+    assert is_fresh(data, now) is fresh
 
 
 def test_response_body_announces_and_only_pages_when_asked() -> None:

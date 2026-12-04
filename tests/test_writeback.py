@@ -88,8 +88,16 @@ async def _post(client, payload: dict, *, url: str = URL):
     )
 
 
-async def _ask(client, types=("weight",), *, ack=None, failed=None, url: str = URL) -> dict:
-    """A heartbeat with a writeback block, as the app posts it."""
+async def _ask(
+    client,
+    types=("weight",),
+    *,
+    ack=None,
+    failed=None,
+    url: str = URL,
+    made: datetime | None = None,
+) -> dict:
+    """A heartbeat with a writeback block, as the app posts it, made now or at made."""
     block: dict = {"protocol": 1, "types": list(types), "history": False}
     if ack is not None:
         block["ack"] = ack
@@ -98,7 +106,8 @@ async def _ask(client, types=("weight",), *, ack=None, failed=None, url: str = U
     response = await _post(
         client,
         {
-            "timestamp": "2026-09-27T06:35:00Z",
+            # Made now by default: only a fresh request is answered with readings.
+            "timestamp": (made or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "app_version": "1.20.0",
             "source": "health_connect",
             "writeback": block,
@@ -218,6 +227,53 @@ async def test_an_ack_takes_the_reading_away(
     assert stored["pending"] == {}
     assert reading["id"] in stored["delivered"]
     assert "81" not in json.dumps(stored["delivered"])
+
+
+async def test_a_replayed_request_gets_no_readings(
+    hass_tz: HomeAssistant, hass_client_no_auth, freezer
+) -> None:
+    """The signature has no time in it, so a captured heartbeat verifies again later.
+
+    Answered with readings, it would hand out every new one. Made more than ten minutes
+    ago, it gets the announcement only, and the reading waits for the phone itself.
+    """
+    hass = hass_tz
+    await _set(hass, WEIGHT, 80.0)
+    await _load(hass)
+    freezer.tick(timedelta(minutes=1))
+    await _set(hass, WEIGHT, 81.0)
+
+    client = await hass_client_no_auth()
+    now = datetime.now(UTC)
+    replayed = await _ask(client, made=now - timedelta(minutes=11))
+    assert replayed["configured"] == ["weight"]
+    assert "pending" not in replayed
+    assert "more" not in replayed
+    # A clock that runs ahead is no way around it either.
+    assert "pending" not in await _ask(client, made=now + timedelta(minutes=11))
+    # Within the window, either way, is a phone with a clock that is a little off.
+    assert len((await _ask(client, made=now - timedelta(minutes=9)))["pending"]) == 1
+    assert len((await _ask(client, made=now + timedelta(minutes=9)))["pending"]) == 1
+
+
+async def test_an_old_request_still_confirms_what_was_written(
+    hass_tz: HomeAssistant, hass_client_no_auth, freezer
+) -> None:
+    """A sync from the outbox is old and carries real acks: they are taken."""
+    hass = hass_tz
+    await _set(hass, WEIGHT, 80.0)
+    await _load(hass)
+    freezer.tick(timedelta(minutes=1))
+    await _set(hass, WEIGHT, 81.0)
+
+    client = await hass_client_no_auth()
+    reading = (await _ask(client))["pending"][0]
+    freezer.tick(timedelta(hours=2))
+    from_the_outbox = await _ask(
+        client, ack=[reading["id"]], made=datetime.now(UTC) - timedelta(hours=2)
+    )
+    assert "pending" not in from_the_outbox
+    assert (await _ask(client))["pending"] == []
 
 
 async def test_a_reload_keeps_the_queue(

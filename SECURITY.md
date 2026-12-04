@@ -26,7 +26,8 @@ The answer that carries measurements to the phone is signed too, over its exact 
 with a key derived from the secret rather than the secret itself, and it names the
 signature of the request it answers. The app checks both before it writes anything, so a
 captured request can't pass as an answer and an answer can't be replayed for another
-request. [How it works](docs/how-it-works.md#security) has the details.
+request. Measurements only go out in answer to a request made within the last 10 minutes,
+so a captured request that is sent again later gets none. [How it works](docs/how-it-works.md#security) has the details.
 
 The secret is shown in the pairing dialog and in Reconfigure, and can be rotated there;
 after a rotation the app has to be given the new value.

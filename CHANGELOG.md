@@ -6,6 +6,17 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Measurements for the phone only go out in answer to a request made within 10 minutes of
+  Home Assistant's clock. A request's signature has no time in it, so one that someone
+  captured on the way, behind a proxy that ends TLS or on a plain `http://` address,
+  verified again later, and was answered with every reading waiting for the phone at that
+  moment. A replay now gets the answer without readings. Nothing changes for the phone: it
+  sends a request as soon as it makes it, and a sync from its outbox still has its
+  confirmations taken, with the readings following on the next sync. Found while writing
+  down the [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol).
+
 ## [1.8.0] - 2026-11-29
 
 ### Added

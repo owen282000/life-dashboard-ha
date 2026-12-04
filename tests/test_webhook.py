@@ -91,9 +91,13 @@ async def _post(client, payload, *, secret: str | None = SECRET, raw: bytes | No
     return await client.post(URL, data=body, headers=headers)
 
 
+#: When _health() was made, for a test that needs a fresh request.
+SENT = "2026-09-15T16:55:02Z"
+
+
 def _health(**extra) -> dict:
     payload = {
-        "timestamp": "2026-09-15T16:55:02Z",
+        "timestamp": SENT,
         "app_version": "1.15.0",
         "source": "health_connect",
     }
@@ -180,9 +184,10 @@ def _phone_reads(relayed: dict, request_signature: str):
 
 
 async def test_the_phone_can_verify_an_answer_through_the_cloud(
-    hass: HomeAssistant, loaded
+    hass: HomeAssistant, loaded, freezer
 ) -> None:
     """Issue #39: the header is gone, so the signature travels in the body when asked for."""
+    freezer.move_to(SENT)  # an answer with readings is only for a fresh request
     relayed, request_signature = await _through_the_cloud(
         hass,
         _health(
@@ -230,7 +235,10 @@ async def test_an_answer_nobody_asked_to_sign_in_the_body_stays_unverifiable_thr
     assert not verdict.update_integration
 
 
-async def test_a_changed_answer_through_the_cloud_is_refused(hass: HomeAssistant, loaded) -> None:
+async def test_a_changed_answer_through_the_cloud_is_refused(
+    hass: HomeAssistant, loaded, freezer
+) -> None:
+    freezer.move_to(SENT)  # an answer with readings is only for a fresh request
     relayed, request_signature = await _through_the_cloud(
         hass, _health(writeback={"protocol": 1, "types": ["weight"], "answer": "body"})
     )
