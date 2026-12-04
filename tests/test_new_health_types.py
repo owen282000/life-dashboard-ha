@@ -1,6 +1,6 @@
 """The types the apps added after the first 34: floors, elevation, wheelchair pushes,
-power and cadence on Android; the activity rings, time in daylight, the walking measures
-and the wrist temperature on an iPhone.
+power and cadence on Android; the activity rings, time in daylight, the walking measures,
+the wrist temperature, the body mass index and the waist circumference on an iPhone.
 
 Every payload here is made up, in the shape the apps' payload pages give.
 """
@@ -225,6 +225,8 @@ def test_the_android_samples_become_latest_values() -> None:
         ("walking_steadiness", "%", None),
         ("sleeping_wrist_temperature", "°C", "temperature"),
         ("breathing_disturbances", "events/h", None),
+        ("body_mass_index", None, None),
+        ("waist_circumference", "m", "distance"),
         ("move_ring_today", "kcal", None),
         ("move_ring_time_today", "min", "duration"),
         ("exercise_ring_today", "min", "duration"),
@@ -856,3 +858,209 @@ async def test_breathing_disturbances_in_home_assistant(
     assert [(row["start"], row["mean"], row["min"], row["max"]) for row in hours] == [
         (datetime(2026, 10, 4, 6, tzinfo=UTC).timestamp(), 3.4, 3.4, 3.4)
     ]
+
+
+# --- Body mass index and waist circumference --------------------------------------
+
+# Two instant body measures only Apple Health keeps, sent by the iPhone app from 1.16.0.
+# A body mass index as the Health app or a scale's app writes it, twice in one hour.
+HEALTH_APP = "com.apple.Health"
+BODY_MASS_INDEX = [
+    {
+        "kilograms_per_square_meter": 23.6,
+        "time": f"{TODAY}T07:05:00Z",
+        "uuid": "bmi-1",
+        "source": HEALTH_APP,
+    },
+    {
+        "kilograms_per_square_meter": 23.4,
+        "time": f"{TODAY}T07:40:00Z",
+        "uuid": "bmi-2",
+        "source": HEALTH_APP,
+    },
+]
+WAIST = [{"meters": 0.845, "time": f"{TODAY}T07:10:00Z", "uuid": "waist-1", "source": HEALTH_APP}]
+BODY_IPHONE = {
+    **IPHONE,
+    "app_version": "1.16.0",
+    "body_mass_index": BODY_MASS_INDEX,
+    "waist_circumference": WAIST,
+}
+
+
+def test_the_body_mass_index_and_the_waist_are_latest_values() -> None:
+    updates = _updates(BODY_IPHONE)
+
+    bmi = updates["body_mass_index"]
+    # The newest of the two.
+    assert bmi.value == 23.4
+    assert bmi.measured_at == datetime(2026, 10, 4, 7, 40, tzinfo=UTC)
+    assert bmi.attributes == {"source": HEALTH_APP, "uuid": "bmi-2"}
+    waist = updates["waist_circumference"]
+    assert waist.value == 0.845
+    assert waist.measured_at == datetime(2026, 10, 4, 7, 10, tzinfo=UTC)
+    assert waist.attributes == {"source": HEALTH_APP, "uuid": "waist-1"}
+
+
+def test_the_body_mass_index_and_the_waist_go_into_the_ledger() -> None:
+    ledger = Ledger()
+    change = apply_payload(ledger, BODY_IPHONE, tz=TZ)
+
+    hour = "2026-10-04T07:00:00+00:00"
+    bmi = ledger.hours["body_mass_index"][hour]
+    assert (bmi.count, bmi.minimum, bmi.maximum) == (2, 23.4, 23.6)
+    assert bmi.mean == pytest.approx(23.5)
+    waist = ledger.hours["waist_circumference"][hour]
+    assert (waist.count, waist.mean, waist.minimum, waist.maximum) == (1, 0.845, 0.845, 0.845)
+    assert {"body_mass_index", "waist_circumference"} <= set(change.hour_keys)
+    assert set(ledger.hours) <= HOUR_KEYS
+
+
+def test_a_deleted_body_mass_index_or_waist_takes_nothing_along() -> None:
+    """As for weight and height: an hour's mean keeps no record to take out, and the
+    sensor keeps the newest reading it had."""
+    ledger = Ledger()
+    apply_payload(ledger, BODY_IPHONE, tz=TZ)
+    before = ledger.to_dict()
+    payload = _iphone(
+        app_version="1.16.0",
+        deleted_records=[
+            {"type": "body_mass_index", "uuid": "bmi-2"},
+            {"type": "waist_circumference", "uuid": "waist-1"},
+        ],
+    )
+
+    assert apply_payload(ledger, payload, tz=TZ).is_empty
+    assert ledger.to_dict() == before
+    assert [update.key for update in parse_payload(payload, tz=TZ)] == [KEY_LAST_HEALTH_SYNC]
+
+
+def test_a_payload_without_them_has_neither() -> None:
+    """An Android phone, or an iPhone app before 1.16.0, sends no such key."""
+    for payload in (ANDROID, IPHONE, _iphone(body_mass_index=[], waist_circumference=[])):
+        ledger = Ledger()
+        apply_payload(ledger, payload, tz=TZ)
+        updates = _updates(payload)
+        for key in ("body_mass_index", "waist_circumference"):
+            assert key not in updates
+            assert key not in ledger.hours
+
+    # Everything else of the payload is as it was with the two next to it, which are three
+    # records more in the count of the sync.
+    without, others = _updates(IPHONE), _updates(BODY_IPHONE)
+    del others["body_mass_index"], others["waist_circumference"]
+    counts = [
+        each.pop(KEY_LAST_HEALTH_SYNC).attributes["record_count"] for each in (without, others)
+    ]
+    assert counts[1] == counts[0] + 3
+    assert others == without
+
+
+def test_a_body_record_that_cannot_be_read_is_left_out() -> None:
+    unreadable = _iphone(
+        body_mass_index=[
+            {**BODY_MASS_INDEX[0], "kilograms_per_square_meter": "23"},
+            {**BODY_MASS_INDEX[0], "kilograms_per_square_meter": None},
+            {"kilograms_per_square_meter": 22.0, "uuid": "bmi-3"},
+        ],
+        waist_circumference=[{**WAIST[0], "meters": True}, {**WAIST[0], "time": "yesterday"}],
+    )
+    updates = _updates(unreadable)
+
+    assert "body_mass_index" not in updates and "waist_circumference" not in updates
+
+
+def test_the_body_mass_index_and_the_waist_have_a_name_and_an_icon() -> None:
+    folder = "custom_components/life_dashboard"
+    with open(f"{folder}/icons.json") as handle:
+        icons = json.load(handle)["entity"]["sensor"]
+    with open(f"{folder}/translations/en.json") as handle:
+        english = json.load(handle)["entity"]["sensor"]
+    with open(f"{folder}/translations/de.json", encoding="utf-8") as handle:
+        german = json.load(handle)["entity"]["sensor"]
+
+    assert icons["body_mass_index"]["default"] == "mdi:human"
+    assert icons["waist_circumference"]["default"] == "mdi:tape-measure"
+    assert english["body_mass_index"]["name"] == "Body mass index"
+    assert english["waist_circumference"]["name"] == "Waist circumference"
+    assert german["body_mass_index"]["name"] == "Body-Mass-Index"
+    assert german["waist_circumference"]["name"] == "Taillenumfang"
+
+
+async def test_the_body_mass_index_and_the_waist_in_home_assistant(
+    hass: HomeAssistant, hass_client_no_auth, phones
+) -> None:
+    from homeassistant.components.recorder.statistics import async_list_statistic_ids
+
+    pixel, iphone = phones
+    client = await hass_client_no_auth()
+    # The Android phone and an iPhone app before 1.16.0 send everything they have, and
+    # that is not these.
+    await _post(hass, client, PIXEL, ANDROID)
+    await _post(hass, client, PHONE, IPHONE)
+    for phone in ("owen_s_pixel", "owen_s_iphone"):
+        for key in ("body_mass_index", "waist_circumference"):
+            assert hass.states.get(f"sensor.{phone}_{key}") is None, (phone, key)
+
+    await _post(hass, client, PHONE, {**BODY_IPHONE, "timestamp": "2026-10-04T12:15:00Z"})
+    await async_wait_recording_done(hass)
+
+    bmi = hass.states.get("sensor.owen_s_iphone_body_mass_index")
+    assert bmi.state == "23.4"
+    assert "unit_of_measurement" not in bmi.attributes
+    assert "device_class" not in bmi.attributes
+    assert "state_class" not in bmi.attributes
+    assert bmi.attributes["measured_at"] == "2026-10-04T07:40:00+00:00"
+    assert (bmi.attributes["source"], bmi.attributes["uuid"]) == (HEALTH_APP, "bmi-2")
+
+    waist = hass.states.get("sensor.owen_s_iphone_waist_circumference")
+    assert (waist.state, waist.attributes["unit_of_measurement"]) == ("0.845", "m")
+    assert waist.attributes["device_class"] == "distance"
+    assert "state_class" not in waist.attributes
+    assert waist.attributes["measured_at"] == "2026-10-04T07:10:00+00:00"
+    assert (waist.attributes["source"], waist.attributes["uuid"]) == (HEALTH_APP, "waist-1")
+
+    for key in ("body_mass_index", "waist_circumference"):
+        assert hass.states.get(f"sensor.owen_s_pixel_{key}") is None, key
+    # The sensors that were there stay as they were.
+    assert _sensor(hass, "owen_s_iphone_sleeping_wrist_temperature") == ("35.42", "°C")
+
+    listed = {item["statistic_id"]: item for item in await async_list_statistic_ids(hass)}
+    expected = {"body_mass_index": None, "waist_circumference": "m"}
+    for key, unit in expected.items():
+        sid = statistic_id(iphone, key)
+        assert listed[sid]["statistics_unit_of_measurement"] == unit, key
+        assert listed[sid]["has_sum"] is False, key
+        assert statistic_id(pixel, key) not in listed, key
+
+    def hours(key: str) -> list[tuple]:
+        sid = statistic_id(iphone, key)
+        rows = statistics_during_period(
+            hass,
+            datetime(2020, 1, 1, tzinfo=UTC),
+            None,
+            {sid},
+            "hour",
+            None,
+            {"mean", "min", "max"},
+        )[sid]
+        return [(row["start"], row["mean"], row["min"], row["max"]) for row in rows]
+
+    seven = datetime(2026, 10, 4, 7, tzinfo=UTC).timestamp()
+    assert hours("body_mass_index") == [(seven, pytest.approx(23.5), 23.4, 23.6)]
+    assert hours("waist_circumference") == [(seven, 0.845, 0.845, 0.845)]
+
+    # A deletion leaves the sensors and the statistics as they were.
+    deletion = _iphone(
+        app_version="1.16.0",
+        timestamp="2026-10-04T12:30:00Z",
+        deleted_records=[
+            {"type": "body_mass_index", "uuid": "bmi-2"},
+            {"type": "waist_circumference", "uuid": "waist-1"},
+        ],
+    )
+    await _post(hass, client, PHONE, deletion)
+    await async_wait_recording_done(hass)
+    assert hass.states.get("sensor.owen_s_iphone_body_mass_index").state == "23.4"
+    assert _sensor(hass, "owen_s_iphone_waist_circumference") == ("0.845", "m")
+    assert hours("body_mass_index") == [(seven, pytest.approx(23.5), 23.4, 23.6)]

@@ -75,6 +75,9 @@ Each holds the newest record, with the time it describes as `measured_at`, the a
 | `oxygen_saturation` | % | | `body_water_mass` | kg |
 | `basal_metabolic_rate` | kcal/d | | `vo2_max` | mL/min/kg |
 | `height` | m | | `speed` | m/s |
+| `body_mass_index` (iPhone) | no unit | | `waist_circumference` (iPhone) | m |
+
+The body mass index and the waist circumference come from Apple Health, as the Health app or a scale's app wrote them, and need iPhone app 1.16.0. The body mass index is in kg/m², shown as a plain number the way a BMI is usually read.
 
 Three more come from the samples a bike computer, a power meter or a watch writes during a workout on Android:
 

@@ -6,6 +6,15 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- On an iPhone the latest `body_mass_index` and `waist_circumference` (m) from Apple Health, as
+  the Health app or a scale's app wrote them, with mean, minimum and maximum per hour as a
+  statistic. The body mass index is a plain number without a unit, as a BMI is usually read.
+  Each sensor appears the first time the phone sends its type, so nothing changes on Android or
+  before the iPhone app sends them. A deleted record leaves the sensor and the statistic as they
+  were, as for weight. Needs iPhone app 1.16.0. Requested on the feedback board.
+
 ## [1.8.1] - 2026-12-04
 
 ### Security
