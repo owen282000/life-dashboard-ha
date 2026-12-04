@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-05
+
 ### Added
 
 - On an iPhone the latest `body_mass_index` and `waist_circumference` (m) from Apple Health, as
@@ -14,6 +16,13 @@ All notable changes to this integration are documented here. The format follows
   Each sensor appears the first time the phone sends its type, so nothing changes on Android or
   before the iPhone app sends them. A deleted record leaves the sensor and the statistic as they
   were, as for weight. Needs iPhone app 1.16.0. Requested on the feedback board.
+
+### Security
+
+- `life_dashboard.zip` on the release comes with signed build provenance, so anyone can check it
+  was built from this repository by its release workflow:
+  `gh attestation verify life_dashboard.zip --repo owen282000/life-dashboard-ha`. The sigstore
+  bundle and the in-toto statement are attached next to the zip.
 
 ## [1.8.1] - 2026-12-04
 
