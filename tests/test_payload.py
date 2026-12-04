@@ -1147,6 +1147,8 @@ def test_every_emitted_key_has_a_spec() -> None:
             "walking_steadiness": [{"percentage": 80.0, "end_time": time}],
             "sleeping_wrist_temperature": [{"celsius": 35.4, "end_time": time}],
             "breathing_disturbances": [{"count": 4.2, "end_time": time}],
+            "body_mass_index": [{"kilograms_per_square_meter": 23.4, "time": time}],
+            "waist_circumference": [{"meters": 0.84, "time": time}],
         }
     )
 

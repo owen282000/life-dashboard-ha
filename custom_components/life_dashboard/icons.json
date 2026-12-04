@@ -31,6 +31,12 @@
       "breathing_disturbances": {
         "default": "mdi:lungs"
       },
+      "body_mass_index": {
+        "default": "mdi:human"
+      },
+      "waist_circumference": {
+        "default": "mdi:tape-measure"
+      },
       "floors_climbed_today": {
         "default": "mdi:stairs-up"
       },

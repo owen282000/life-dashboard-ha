@@ -124,6 +124,8 @@ HEALTH_ARRAYS: Final = frozenset(
         "walking_steadiness",
         "sleeping_wrist_temperature",
         "breathing_disturbances",
+        "body_mass_index",
+        "waist_circumference",
     }
 )
 
@@ -447,6 +449,9 @@ _LATEST: Final[tuple[_Latest, ...]] = (
     _Latest("basal_metabolic_rate", "basal_metabolic_rate", "kilocalories_per_day"),
     _Latest("vo2_max", "vo2_max", "vo2_ml_per_min_per_kg"),
     _Latest("height", "height", "meters"),
+    # Body measures only Apple Health keeps (iPhone).
+    _Latest("body_mass_index", "body_mass_index", "kilograms_per_square_meter"),
+    _Latest("waist_circumference", "waist_circumference", "meters"),
     # Samples a bike computer, a power meter or a watch writes during a workout (Android).
     _Latest("power", "power", "watts"),
     _Latest("cycling_pedaling_cadence", "cycling_pedaling_cadence", "rpm"),
@@ -549,6 +554,10 @@ SENSOR_SPECS: Final[dict[str, SensorSpec]] = {
         SensorSpec("basal_metabolic_rate", "kcal/d", precision=0),
         SensorSpec("vo2_max", "mL/min/kg", precision=1),
         SensorSpec("height", "m", "distance", precision=2),
+        # kg/m², but a BMI is read as a plain number, and no device class fits.
+        SensorSpec("body_mass_index", None, precision=1),
+        # Three decimals for the half centimetre a tape measure reads.
+        SensorSpec("waist_circumference", "m", "distance", precision=3),
         # No power device class: with it Home Assistant offers the sensor where the power
         # of a house is asked for, and this is what legs put into a pedal.
         SensorSpec("power", "W", precision=0),
