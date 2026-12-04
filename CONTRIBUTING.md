@@ -5,17 +5,15 @@ Thanks for your interest in improving Life Dashboard for Home Assistant.
 ## Getting started
 
 ```sh
-python3.14 -m venv .venv
-.venv/bin/pip install -r requirements_test.txt
-.venv/bin/python -m pytest
+uv sync --group test
+uv run pytest
 ```
 
-The tests run against the Home Assistant version pinned in `requirements_test.txt`
-through `pytest-homeassistant`, the test package Home Assistant publishes with each
-release; nothing needs a running Home Assistant.
-That file is compiled from `requirements_test.in` with a hash for every package, which pip
-checks on install. To change a test dependency, edit `requirements_test.in` and run the `uv pip
-compile` command at the top of `requirements_test.txt`; Dependabot does the same once a week.
+The tests run against the Home Assistant version locked in `uv.lock` through
+`pytest-homeassistant`, the test package Home Assistant publishes with each release; nothing
+needs a running Home Assistant. The test dependencies are the `test` group in `pyproject.toml`,
+locked with a hash for every file. To change one, edit the group and run `uv lock`; `uv lock
+--upgrade` moves everything to the newest versions, which Dependabot does once a week.
 For a live check, `scripts/sync-to-dev-ha.sh` copies the integration into a Home Assistant
 in Docker and restarts it (see the script for the two variables it takes).
 
