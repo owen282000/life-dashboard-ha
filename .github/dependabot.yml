@@ -6,10 +6,9 @@ updates:
     schedule:
       interval: "weekly"
   # The test harness pins Home Assistant; a bump here is how a new core version gets
-  # tested before anyone runs it. requirements_test.txt is compiled from
-  # requirements_test.in with hashes (the command is at its top), so the whole set moves in
-  # one pull request.
-  - package-ecosystem: "pip"
+  # tested before anyone runs it. The test group in pyproject.toml is locked in uv.lock with
+  # hashes, so the whole set moves in one pull request.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
