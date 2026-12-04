@@ -15,6 +15,7 @@
   <a href="https://github.com/owen282000/life-dashboard-ha/releases"><img src="https://img.shields.io/github/downloads/owen282000/life-dashboard-ha/total?label=Downloads&color=30b77e" alt="Downloads of all releases"></a>
   <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5" alt="Home Assistant 2026.3 or newer"></a>
   <a href="https://github.com/owen282000/life-dashboard-ha/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/owen282000/life-dashboard-ha"><img src="https://api.scorecard.dev/projects/github.com/owen282000/life-dashboard-ha/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 <p align="center">
