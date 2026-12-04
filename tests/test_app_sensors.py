@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_registry import RegistryEntryDisabler
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.life_dashboard.apps import MAX_APP_SENSORS, MIN_WEEK_MINUTES
 from custom_components.life_dashboard.const import (

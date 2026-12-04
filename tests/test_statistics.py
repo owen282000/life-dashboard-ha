@@ -12,8 +12,8 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
     statistics_during_period,
 )
@@ -217,7 +217,7 @@ async def test_screen_time_becomes_a_day_statistic(
 
     rows = _rows(hass, entry, "screen_time", "day", {"state", "sum"})
     hours = [(r["state"] * 60, r["sum"] * 60) for r in rows]  # stored in hours since 1.0.0
-    assert hours == pytest.approx([(180.0, 180.0), (25.0, 205.0)])
+    assert hours == [pytest.approx((180.0, 180.0)), pytest.approx((25.0, 205.0))]
 
 
 def _today():
