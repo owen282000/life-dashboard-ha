@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-04
+
 ### Security
 
 - Measurements for the phone only go out in answer to a request made within 10 minutes of
