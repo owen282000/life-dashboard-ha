@@ -9,8 +9,8 @@ from homeassistant.components.recorder.statistics import async_list_statistic_id
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
     statistics_during_period,
 )
@@ -209,9 +209,12 @@ async def test_a_deletion_empties_the_row_and_keeps_the_sum_in_line(
     totals = [r["sum"] for r in sums]
     assert totals == sorted(totals)
 
-    # The stage row of the deleted night is taken away: its mean is gone, not zero.
+    # The stage row of the deleted night is taken away: its mean is gone, not zero, and not
+    # the old value. Home Assistant before 2026.12 keeps the row with an empty mean; from
+    # 2026.12 on it leaves the row out.
     deep = _rows(hass, entry, "sleep_deep")
-    assert [r["mean"] for r in deep] == [2.0, None, 2.0]
+    assert [r["mean"] for r in deep if r["mean"] is not None] == [2.0, 2.0]
+    assert len(deep) in (2, 3)
 
 
 async def test_a_recorder_that_can_clear_part_of_a_statistic_clears_the_row(
