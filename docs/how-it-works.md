@@ -47,6 +47,8 @@ The webhook ID is a long random path, so the URL can't be guessed. The signature
 
 The response that carries readings to the phone is signed as well, over its exact bytes. It's signed with a key derived from the secret rather than the secret itself, so a captured request can never pass as a response. It's also bound to the request it answers. The app verifies all of that before it writes anything, even over plain HTTP, so a proxy or anyone else on the network can't put a measurement in your health record.
 
+The request's own signature has no time in it, so a request someone captured on the way verifies again later. Such a replay delivers only the records it already carried, which are stored once. It gets no readings either: only a request made within 10 minutes of Home Assistant's clock is answered with them, the same window the phone gives the response. An older sync, from the phone's outbox, still has its confirmations taken, and the phone asks again on its next sync.
+
 The response never contains the secret. The phone's next request reports which readings it wrote and which it refused, with IDs and codes, never values.
 
 ### Internal or external address

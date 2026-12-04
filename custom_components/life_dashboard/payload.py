@@ -331,6 +331,27 @@ def parse_instant(value: Any) -> datetime:
     return parsed
 
 
+#: How far a request's timestamp may be from this clock for its answer to carry
+#: readings: the window the phone gives the answer's issued_at.
+FRESH_REQUEST: Final = timedelta(minutes=10)
+
+
+def is_fresh(data: dict[str, Any], now: datetime) -> bool:
+    """Whether the request was made within FRESH_REQUEST of now.
+
+    Only such a request is answered with readings. The signature has no time in it, so
+    a request someone captured verifies again later; without this check it would hand
+    out every new reading. A phone sends a heartbeat as soon as it makes it, so an
+    older one is a replay. An older sync comes from the outbox, or is a replay too, and
+    the phone asks again on its next sync. No usable timestamp is not fresh.
+    """
+    try:
+        made = parse_instant(data.get("timestamp"))
+    except ValueError:
+        return False
+    return abs(now - made) <= FRESH_REQUEST
+
+
 def _parse_date(value: Any) -> date:
     """Parse a YYYY-MM-DD day from the app."""
     if not isinstance(value, str):
