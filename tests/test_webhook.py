@@ -289,6 +289,44 @@ async def test_not_json_is_refused(hass: HomeAssistant, hass_client_no_auth, loa
     assert response.status == HTTPStatus.BAD_REQUEST
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param(b'{"source": "health_connect", "steps": NaN}', id="nan"),
+        pytest.param(b'{"source": "health_connect", "steps": -Infinity}', id="infinity"),
+        pytest.param(b'{"source": "health_connect", "steps": 1e400}', id="beyond-a-double"),
+        pytest.param(
+            b'{"source": "health_connect", "x": 1' + b"0" * 400 + b"}", id="huge-whole-number"
+        ),
+        pytest.param(b'{"source": "health_\\ud800connect"}', id="lone-surrogate"),
+        pytest.param(b'{"source": "health_connect", "source": "screen_time"}', id="name-twice"),
+        pytest.param(b'{"a": {"b": 1, "b": 2}}', id="name-twice-nested"),
+        pytest.param(b'{"a": ' + b"[" * 64 + b"]" * 64 + b"}", id="nested-65-levels"),
+        pytest.param(b"[" * 10_000 + b"]" * 10_000, id="nested-10000-levels"),
+        pytest.param('{"source": "health_connect"}'.encode("utf-16"), id="utf-16"),
+        pytest.param(b'{"source": "health_\xffconnect"}', id="invalid-utf-8"),
+    ],
+)
+async def test_a_body_outside_strict_json_is_refused(
+    hass: HomeAssistant, hass_client_no_auth, loaded, raw: bytes
+) -> None:
+    """Protocol R29, R39: every such body gets a 400, never a 500 or a stored NaN."""
+    client = await hass_client_no_auth()
+    response = await _post(client, None, raw=raw)
+    assert response.status == HTTPStatus.BAD_REQUEST
+
+
+async def test_a_byte_order_mark_is_skipped(
+    hass: HomeAssistant, hass_client_no_auth, loaded
+) -> None:
+    client = await hass_client_no_auth()
+    body = json.dumps(
+        {"test": True, "timestamp": "2026-09-15T16:55:02Z", "source": "health_connect"}
+    ).encode()
+    response = await _post(client, None, raw=b"\xef\xbb\xbf" + body)
+    assert response.status == HTTPStatus.OK
+
+
 async def test_json_array_is_refused(hass: HomeAssistant, hass_client_no_auth, loaded) -> None:
     """Valid JSON, but not a payload."""
     client = await hass_client_no_auth()

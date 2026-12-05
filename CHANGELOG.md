@@ -6,6 +6,14 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A body that is not strict JSON is refused with `400`, as the Life Dashboard Protocol asks
+  (R29, R39): `NaN` and `Infinity`, a number no double holds, half a surrogate pair in a
+  string, a name twice in one object, text that is not UTF-8, and nesting deeper than 64
+  levels. Before, `NaN` reached a sensor and very deep nesting gave a `500`. Only a body with a
+  valid signature gets this far, so only the paired phone could send one, and the apps never do.
+
 ## [1.9.0] - 2026-12-05
 
 ### Added
