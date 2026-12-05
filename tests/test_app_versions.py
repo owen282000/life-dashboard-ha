@@ -31,7 +31,6 @@ The shape of the Screen Time payload over the Android versions:
 """
 
 import json
-import math
 from datetime import date, timedelta
 from http import HTTPStatus
 from pathlib import Path
@@ -345,8 +344,6 @@ SCENARIOS: dict[str, list[dict[str, Any]]] = {
     "malformed_app_minutes_string": [*_mutated(_set_app(0, 1, minutes="44"))],
     "malformed_app_minutes_bool": [*_mutated(_set_app(0, 1, minutes=True))],
     "malformed_app_minutes_float": [*_mutated(_set_app(0, 1, minutes=44.7))],
-    "malformed_app_minutes_not_finite": [*_mutated(_set_app(3, 0, minutes=math.inf))],
-    "malformed_app_minutes_nan": [*_mutated(_set_app(2, 1, minutes=math.nan))],
     "malformed_app_without_package": [*_mutated(_drop_app_field(0, 0, "package"))],
     "malformed_app_package_null": [*_mutated(_set_app(0, 0, package=None))],
     "malformed_app_package_empty": [*_mutated(_set_app(0, 0, package=""))],
@@ -393,8 +390,8 @@ async def loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry
 async def _deliver(hass: HomeAssistant, client, payloads: list[dict[str, Any]]) -> None:
     """Post each payload as the app does, and expect each to be taken."""
     for payload in payloads:
-        # Compact, as kotlinx.serialization writes it; NaN and Infinity only where a
-        # scenario put them in on purpose.
+        # Compact, as kotlinx.serialization writes it. A body with NaN or Infinity is
+        # refused before it gets here (test_webhook.py), so no scenario sends one.
         body = json.dumps(payload, separators=(",", ":")).encode()
         response = await client.post(
             URL,

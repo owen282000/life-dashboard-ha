@@ -247,9 +247,22 @@ def parse_body(body: bytes) -> Any:
         parse_int=whole,
         object_pairs_hook=unique,
     )
-    # Fails on half a surrogate pair, in a name or a value.
-    json.dumps(data, ensure_ascii=False).encode("utf-8")
+    _whole_text(data)
     return data
+
+
+def _whole_text(value: Any) -> None:
+    """ValueError on half a surrogate pair anywhere, in a name or a value: such a
+    string is not text, and nothing can store it. Depth is bounded by MAX_DEPTH."""
+    if isinstance(value, str):
+        value.encode("utf-8")  # UnicodeEncodeError is a ValueError
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            name.encode("utf-8")
+            _whole_text(item)
+    elif isinstance(value, list):
+        for item in value:
+            _whole_text(item)
 
 
 def tile_hours(minutes: float) -> float:
