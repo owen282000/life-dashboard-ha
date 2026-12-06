@@ -1219,3 +1219,184 @@ def test_a_past_workout_that_comes_again_with_kcal_keeps_its_other_details() -> 
     kept = json.dumps(ledger.to_dict(), sort_keys=True)
     assert not _apply(ledger, {**sent, "sequence": 4}, now=again).workouts
     assert json.dumps(ledger.to_dict(), sort_keys=True) == kept
+
+
+# --- Pauses and rests: pace, speed and cadence over the active minutes ------------------
+
+
+def _segment(type_: str, start: str, end: str) -> dict:
+    return {"type": type_, "start_time": _at(start), "end_time": _at(end)}
+
+
+#: Ten minutes at a traffic light, in the middle of the run of 07:00 to 07:50.
+PAUSE = _segment("39", "07:20:00", "07:30:00")
+
+
+def test_a_run_with_a_pause_gets_the_pace_of_the_minutes_it_was_running() -> None:
+    """10 km and 8000 steps in 50 minutes, of which 10 standing still: 40 minutes running."""
+    pool = _pool(_full_payload())
+    details = _details(pool, _run(segments=[PAUSE]))
+    assert details == {
+        **RUN_DETAILS,
+        "pace_min_per_km": 4.0,
+        "pace": "4:00",
+        "cadence_spm": 200,
+    }
+    # The session itself is as long as it was.
+    workout = parse_workout(_run(segments=[PAUSE]))
+    assert (workout.minutes, workout.paused_minutes) == (50, 10)
+    update = last_workout_update([_run(segments=[PAUSE])], tz=_amsterdam(), pool=pool)
+    assert update.attributes["duration_minutes"] == 50
+    assert update.attributes["pace"] == "4:00"
+    assert "paused_minutes" not in update.attributes
+
+
+def test_a_rest_counts_like_a_pause_and_for_a_bike_the_speed() -> None:
+    pool = _pool(_payload(distance=[_interval("d", "07:00:00", "07:50:00", meters=10000.0)]))
+    rest = _segment("44", "07:20:00", "07:30:00")
+    assert _details(pool, _run(type="8", segments=[rest]))["speed_kmh"] == 15.0
+    assert _details(pool, _run(type="8"))["speed_kmh"] == 12.0
+
+
+def test_the_sessions_own_distance_is_paced_over_the_active_minutes_too() -> None:
+    run = _run(meters=10000.0, segments=[PAUSE])
+    assert workout_details({}, parse_workout(run)) == {
+        "distance_km": 10.0,
+        "pace_min_per_km": 4.0,
+        "pace": "4:00",
+    }
+
+
+def test_a_rest_and_a_pause_that_overlap_count_once() -> None:
+    """A pause from 07:20 to 07:30 and a rest from 07:25 to 07:35: 15 minutes, not 20."""
+    segments = [
+        PAUSE,
+        _segment("44", "07:25:00", "07:35:00"),
+        # Inside the pause, and the same one twice.
+        _segment("44", "07:21:00", "07:22:00"),
+        PAUSE,
+    ]
+    assert summarize_exercise(_run(segments=segments))["paused_minutes"] == 15
+    details = _details(_pool(_full_payload()), _run(segments=segments))
+    assert details["pace"] == "3:30"
+    assert details["cadence_spm"] == round(8000 / 35)
+
+
+def test_segments_outside_the_session_are_clipped_and_bad_ones_ignored() -> None:
+    segments = [
+        # Five minutes of it before the start, five after the end, one wholly outside.
+        _segment("39", "06:50:00", "07:05:00"),
+        _segment("44", "07:45:00", "08:10:00"),
+        _segment("39", "08:20:00", "08:30:00"),
+        # Ends before it starts, cannot be read, or has no timezone.
+        _segment("39", "07:40:00", "07:30:00"),
+        {"type": "39", "start_time": "07:10", "end_time": _at("07:15:00")},
+        {"type": "44", "start_time": "2026-10-04T07:10:00", "end_time": _at("07:15:00")},
+        {"type": "39", "start_time": _at("07:10:00")},
+        {"type": True, "start_time": _at("07:10:00"), "end_time": _at("07:15:00")},
+        "not a segment",
+    ]
+    assert summarize_exercise(_run(segments=segments))["paused_minutes"] == 10
+    assert _details(_pool(_full_payload()), _run(segments=segments))["pace"] == "4:00"
+    # Without a start of its own the session has nothing to clip to, and no paused time.
+    no_start = {key: value for key, value in _run(segments=[PAUSE]).items() if key != "start_time"}
+    assert "paused_minutes" not in summarize_exercise(no_start)
+
+
+def test_pauses_over_nearly_the_whole_session_leave_the_whole_session() -> None:
+    """Paused from start to end, or all but half a minute: the pace over the whole run, as
+    a pace over a few seconds says nothing."""
+    pool = _pool(_full_payload())
+    for end in ("07:50:00", "07:49:30"):
+        run = _run(segments=[_segment("39", "07:00:00", end)])
+        assert _details(pool, run) == RUN_DETAILS
+    # A minute left is enough.
+    run = _run(segments=[_segment("39", "07:00:00", "07:49:00")])
+    assert _details(pool, run)["pace_min_per_km"] == 0.1
+
+
+def test_without_pauses_or_rests_nothing_changes() -> None:
+    pool = _pool(_full_payload())
+    squat = {**_segment("51", "07:00:00", "07:01:00"), "repetitions": 5}
+    for run in (_run(), _run(segments=[]), _run(segments=[squat])):
+        workout = parse_workout(run)
+        assert workout.paused_minutes is None
+        assert "paused_minutes" not in summarize_exercise(run)
+        details = _details(pool, run)
+        assert {key: details[key] for key in RUN_DETAILS} == RUN_DETAILS
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run()]})
+    assert "paused_minutes" not in ledger.workouts["run-1"]
+
+
+def test_the_paused_minutes_are_written_and_read_back() -> None:
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run(segments=[PAUSE])]})
+    assert ledger.workouts["run-1"]["paused_minutes"] == 10
+    again = Ledger.from_dict(json.loads(json.dumps(ledger.to_dict())))
+    [workout] = stored_workouts(again.workouts)
+    assert workout.paused_minutes == 10
+    [session] = _session_rows(again)
+    assert session == _session_rows(ledger)[0]
+    assert (session["minutes"], session["pace"], session["cadence_spm"]) == (50, "4:00", 200)
+    # A row stored before the paused minutes, or with a value that cannot be right, reads
+    # as a session without pauses.
+    for value in (None, -10, 0, "10", float("nan")):
+        row = {**again.workouts["run-1"], "paused_minutes": value}
+        if value is None:
+            del row["paused_minutes"]
+        [old] = stored_workouts({"run-1": row})
+        assert old.paused_minutes is None
+        assert workout_details(again.activity, old)["pace"] == "5:00"
+
+
+def test_a_past_workout_takes_its_active_pace_along() -> None:
+    ledger = Ledger()
+    backfill = {**_full_payload(1), "exercise": [_run(segments=[PAUSE])], **WINDOW}
+    _apply(ledger, backfill, now=BACKFILL)
+    _apply(ledger, _payload(2), now=BACKFILL + WAIT)
+    row = ledger.past_workouts["run-1"]
+    assert row["paused_minutes"] == 10
+    assert row["details"] == {
+        **RUN_DETAILS,
+        "pace_min_per_km": 4.0,
+        "pace": "4:00",
+        "cadence_spm": 200,
+    }
+    again = Ledger.from_dict(json.loads(json.dumps(ledger.to_dict())))
+    assert _kept(again) == _kept(ledger)
+
+
+def test_a_past_workout_that_comes_again_with_its_pauses_keeps_its_other_details() -> None:
+    """Send history once the pauses are read: the records of the run are long gone, so its
+    heart rate stays and the pace and cadence are worked out again over the active minutes."""
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run()], **WINDOW}, now=BACKFILL)
+    _apply(ledger, _payload(2), now=BACKFILL + WAIT)
+    assert ledger.past_workouts["run-1"]["details"] == RUN_DETAILS
+
+    again = BACKFILL + timedelta(days=1)
+    sent = {**_payload(3, exercise=[_run(segments=[PAUSE])]), "backfill": True}
+    assert _apply(ledger, sent, now=again).workouts
+    row = ledger.past_workouts["run-1"]
+    assert "received" not in row
+    assert row["paused_minutes"] == 10
+    assert row["details"] == {
+        **RUN_DETAILS,
+        "pace_min_per_km": 4.0,
+        "pace": "4:00",
+        "cadence_spm": 200,
+    }
+    # Once more as it is now: nothing changes. Without the pause again: as it was.
+    kept = json.dumps(ledger.to_dict(), sort_keys=True)
+    assert not _apply(ledger, {**sent, "sequence": 4}, now=again).workouts
+    assert json.dumps(ledger.to_dict(), sort_keys=True) == kept
+    plain = {**_payload(5, exercise=[_run()]), "backfill": True}
+    assert _apply(ledger, plain, now=again).workouts
+    assert ledger.past_workouts["run-1"]["details"] == RUN_DETAILS
+    # Its own distance and a pause at once: the distance goes over the kept one, paced over
+    # the active minutes.
+    both = {**_payload(6, exercise=[_run(meters=9000.0, segments=[PAUSE])]), "backfill": True}
+    assert _apply(ledger, both, now=again).workouts
+    details = ledger.past_workouts["run-1"]["details"]
+    assert (details["distance_km"], details["pace"], details["cadence_spm"]) == (9.0, "4:27", 200)

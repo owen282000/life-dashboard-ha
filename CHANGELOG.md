@@ -6,6 +6,17 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Pace, speed and cadence of a workout leave out the time it was paused or resting, so a run
+  with 10 minutes at a traffic light gets the pace the watch shows instead of a slower one. The
+  pauses and rests come from the segments the Android app sends inside a session; a pause and a
+  rest at the same time count once, and only the part inside the session counts. The length of
+  the workout stays the whole session. When the pauses leave less than a minute, the whole
+  session counts as before. A workout without pauses, and every workout from an iPhone, is
+  unchanged. A past workout that a backfill sends again with its pauses keeps its other details
+  and gets the pace over its active minutes.
+
 ### Fixed
 
 - A body that is not strict JSON is refused with `400`, as the Life Dashboard Protocol asks
