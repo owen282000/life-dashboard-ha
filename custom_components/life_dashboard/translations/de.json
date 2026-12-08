@@ -55,10 +55,12 @@
         "title": "Optionen",
         "description": "Wähle für jede Art von Messwert, welche Entität an dieses Telefon geht. Lass leer, was nicht gesendet werden soll. Welche davon in Health Connect geschrieben werden, entscheidet die App unter „Empfangen“ in ihrem Tab Gesundheit. Nur die Android-App empfängt diese Werte; ein iPhone ignoriert sie. Health Connect hat keinen Datensatz für BMI, Muskelmasse oder Viszeralfett, deshalb werden sie hier nicht angeboten. Messwerte von vor dieser Einrichtung werden nicht gesendet; dafür gibt es die Schaltfläche „Verlauf an Telefon senden“.",
         "data": {
-          "min_workout_minutes": "Kürzestes Training (Minuten)"
+          "min_workout_minutes": "Kürzestes Training (Minuten)",
+          "keep_cycle_records": "Zyklusdaten speichern"
         },
         "data_description": {
-          "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert."
+          "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert.",
+          "keep_cycle_records": "Standardmäßig aus. Wenn eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang für die Aktion life_dashboard.get_cycle gespeichert. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war."
         },
         "sections": {
           "weight": {
@@ -151,10 +153,12 @@
         "title": "Optionen",
         "description": "Dieses Telefon ist ein iPhone. Messwerte an das Telefon senden, „Empfangen“, gibt es nur in der Android-App, daher gibt es hier nichts zuzuordnen. Eine früher für ein Android-Telefon angelegte Zuordnung bleibt erhalten, falls dieses Telefon wieder zu Android wechselt.",
         "data": {
-          "min_workout_minutes": "Kürzestes Training (Minuten)"
+          "min_workout_minutes": "Kürzestes Training (Minuten)",
+          "keep_cycle_records": "Zyklusdaten speichern"
         },
         "data_description": {
-          "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert."
+          "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert.",
+          "keep_cycle_records": "Standardmäßig aus. Wenn eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang für die Aktion life_dashboard.get_cycle gespeichert. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war."
         }
       }
     },
@@ -656,6 +660,24 @@
           "description": "Der letzte Tag, der zurückgegeben wird, einschließlich. Ohne Angabe bis zum neuesten Training."
         }
       }
+    },
+    "get_cycle": {
+      "name": "Zyklusdaten abrufen",
+      "description": "Gibt die Einträge zur Zyklusverfolgung zurück, die die Integration für ein Telefon speichert: die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und den Zervixschleim, jede Art als eine Liste, der älteste Eintrag zuerst, mit seiner Zeit in der lokalen Zeitzone, seinen Werten und der App, die ihn geschrieben hat. Eine Periode wird zurückgegeben, wenn einer ihrer Tage im Zeitraum liegt.",
+      "fields": {
+        "config_entry": {
+          "name": "Telefon",
+          "description": "Welches Telefon gelesen wird. Bei einem Telefon nicht nötig."
+        },
+        "start": {
+          "name": "Von",
+          "description": "Der erste Tag, der zurückgegeben wird. Ohne Angabe alles, was gespeichert ist."
+        },
+        "end": {
+          "name": "Bis",
+          "description": "Der letzte Tag, der zurückgegeben wird, einschließlich. Ohne Angabe bis zum neuesten Eintrag."
+        }
+      }
     }
   },
   "exceptions": {
@@ -673,6 +695,9 @@
     },
     "end_before_start": {
       "message": "Das Bis-Datum liegt vor dem Von-Datum."
+    },
+    "cycle_records_off": {
+      "message": "{phone} speichert keine Zyklusdaten. Schalte „Zyklusdaten speichern“ unter „Konfigurieren“ beim Eintrag des Telefons in Einstellungen > Geräte & Dienste > Life Dashboard ein."
     }
   }
 }

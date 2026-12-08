@@ -55,10 +55,12 @@
         "title": "Options",
         "description": "Choose per type of measurement which entity goes to this phone. Leave empty what should not be sent. The app decides which of these it writes to Health Connect, under Receive on its Health tab. Only the Android app receives these; an iPhone ignores them. Health Connect has no record for BMI, muscle mass or visceral fat, so they are not offered here. Measurements from before this was set up are not sent; the Send history to phone button does that.",
         "data": {
-          "min_workout_minutes": "Shortest workout (minutes)"
+          "min_workout_minutes": "Shortest workout (minutes)",
+          "keep_cycle_records": "Keep cycle tracking records"
         },
         "data_description": {
-          "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected."
+          "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected.",
+          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days, for the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept."
         },
         "sections": {
           "weight": {
@@ -151,10 +153,12 @@
         "title": "Options",
         "description": "This phone is an iPhone. Sending measurements to the phone, Receive, is only in the Android app, so there is nothing to map here. A mapping made for an Android phone before is kept, for if this phone goes back to Android.",
         "data": {
-          "min_workout_minutes": "Shortest workout (minutes)"
+          "min_workout_minutes": "Shortest workout (minutes)",
+          "keep_cycle_records": "Keep cycle tracking records"
         },
         "data_description": {
-          "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected."
+          "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected.",
+          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days, for the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept."
         }
       }
     },
@@ -656,6 +660,24 @@
           "description": "The last day to return, included. Up to the newest workout when empty."
         }
       }
+    },
+    "get_cycle": {
+      "name": "Get cycle records",
+      "description": "Returns the cycle tracking records the integration keeps for a phone: the periods, menstrual flow, bleeding between periods, ovulation tests and cervical mucus, each kind as one list, oldest first, with its time in the local time zone, its values and the app that wrote it. A period is returned when any of its days falls in the window.",
+      "fields": {
+        "config_entry": {
+          "name": "Phone",
+          "description": "Which phone to read. Not needed with one phone."
+        },
+        "start": {
+          "name": "From",
+          "description": "The first day to return. Everything kept when empty."
+        },
+        "end": {
+          "name": "Until",
+          "description": "The last day to return, included. Up to the newest record when empty."
+        }
+      }
     }
   },
   "exceptions": {
@@ -673,6 +695,9 @@
     },
     "end_before_start": {
       "message": "The Until date is before the From date."
+    },
+    "cycle_records_off": {
+      "message": "{phone} doesn't keep cycle tracking records. Turn on Keep cycle tracking records under Configure on the phone's entry in Settings > Devices & services > Life Dashboard."
     }
   }
 }

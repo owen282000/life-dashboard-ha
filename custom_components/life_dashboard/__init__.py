@@ -54,6 +54,7 @@ from .const import (
     PLATFORM_ANDROID,
     PLATFORM_IPHONE,
 )
+from .cycle import cycle_records
 from .nutrition import NUTRITION_SENSORS, nutrition_updates
 from .payload import (
     HEALTH_SOURCES,
@@ -75,7 +76,7 @@ from .payload import (
     writeback_request,
 )
 from .sleep import LAST_NIGHT_KEYS, sleep_nights, sleep_updates
-from .statistics import HistoryWriter
+from .statistics import HistoryWriter, keep_cycle_records
 from .statistics import async_remove_store as async_remove_history
 from .timeline import Timeline
 from .timeline import async_remove_store as async_remove_timeline
@@ -126,6 +127,15 @@ GET_SLEEP_NIGHTS_SCHEMA = vol.Schema(
 
 SERVICE_GET_WORKOUTS = "get_workouts"
 GET_WORKOUTS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY): cv.string,
+        vol.Optional(ATTR_START): cv.date,
+        vol.Optional(ATTR_END): cv.date,
+    }
+)
+
+SERVICE_GET_CYCLE = "get_cycle"
+GET_CYCLE_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CONFIG_ENTRY): cv.string,
         vol.Optional(ATTR_START): cv.date,
@@ -230,6 +240,30 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         }
 
+    async def _get_cycle(call: ServiceCall) -> ServiceResponse:
+        """The kept cycle tracking records of a phone, for whoever builds on them."""
+        entry = _entry_for_service(hass, call.data.get(ATTR_CONFIG_ENTRY))
+        if not keep_cycle_records(entry):
+            # With the option off, an empty response would look like nothing was logged.
+            # Return an error that says where to turn the option on instead.
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="cycle_records_off",
+                translation_placeholders={"phone": entry.title},
+            )
+        start = call.data.get(ATTR_START)
+        end = call.data.get(ATTR_END)
+        if start is not None and end is not None and end < start:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="end_before_start"
+            )
+        return cycle_records(
+            entry.runtime_data.history.ledger.cycle,
+            tz=dt_util.get_default_time_zone(),
+            start=start,
+            end=end,
+        )
+
     hass.services.async_register(
         DOMAIN, SERVICE_QUEUE_HISTORY, _queue_history, schema=QUEUE_HISTORY_SCHEMA
     )
@@ -245,6 +279,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         SERVICE_GET_WORKOUTS,
         _get_workouts,
         schema=GET_WORKOUTS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_CYCLE,
+        _get_cycle,
+        schema=GET_CYCLE_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
     return True

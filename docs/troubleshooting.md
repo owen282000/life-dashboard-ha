@@ -122,7 +122,7 @@ Each phone has three files in Home Assistant's `.storage` folder, and unlike the
 
 | File | What it holds |
 |---|---|
-| `life_dashboard.<entry>.history` | The ledger the statistics are built from: day totals, sessions and hourly figures of the last 400 days, and the sum of the days before. |
+| `life_dashboard.<entry>.history` | The ledger the statistics are built from: day totals, sessions and hourly figures of the last 400 days, and the sum of the days before. With **Keep cycle tracking records** on, also the cycle tracking records of the last 400 days, for the action [`life_dashboard.get_cycle`](entities.md#cycle-tracking); turning it off deletes them. |
 | `life_dashboard.<entry>.writeback` | The values of the readings waiting for the phone. |
 | `life_dashboard.<entry>.apps` | The names of the apps that have a sensor and their minutes on the newest day. An app whose sensor you deleted is kept as a hash, not by name. |
 

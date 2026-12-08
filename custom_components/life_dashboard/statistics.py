@@ -24,7 +24,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .apps import app_unique_id
-from .const import DOMAIN
+from .const import CONF_KEEP_CYCLE_RECORDS, DEFAULT_KEEP_CYCLE_RECORDS, DOMAIN
+from .cycle import has_cycle_records
 from .history import (
     HistoryChange,
     HourBucket,
@@ -52,9 +53,10 @@ STORAGE_VERSION = 1
 # source, laps and sets in a workout), 1.5 the sleep stages (sleep, written once there are
 # nights), 1.6 the workouts from before yesterday (past_workouts, written once there is
 # one), 1.7 whether a night sent in several versions was written as one (nights_settled,
-# written with the nights). Minor versions, because each change only adds keys: an older
-# ledger reads as it is, and a downgrade to an earlier release still reads a newer one.
-STORAGE_MINOR_VERSION = 7
+# written with the nights), 1.8 the cycle tracking records (cycle, written once there is one,
+# and only while the option keeps them). Minor versions, because each change only adds keys:
+# an older ledger reads as it is, and a downgrade to an earlier release still reads a newer one.
+STORAGE_MINOR_VERSION = 8
 SAVE_DELAY_SECONDS = 5
 
 # Units and names for the day sums, which have no sensor to borrow from.
@@ -139,6 +141,12 @@ _UNIT_CLASSES: dict[str, str] = {
 }
 
 
+def keep_cycle_records(entry: ConfigEntry) -> bool:
+    """Whether the cycle tracking records are kept for a phone: an option, off unless it was
+    turned on."""
+    return bool(entry.options.get(CONF_KEEP_CYCLE_RECORDS, DEFAULT_KEEP_CYCLE_RECORDS))
+
+
 def statistic_id(entry: ConfigEntry, key: str) -> str:
     """The recorder accepts [0-9a-z_] only, and an entry id is an uppercase ULID."""
     return f"{DOMAIN}:{entry.entry_id.lower()}_{key}"
@@ -158,13 +166,15 @@ class _LedgerStore(Store[dict[str, Any]]):
             # read without details until their records come again. So do the nights: the
             # sessions kept so far hold no stages, and Send history brings them in. And the
             # past workouts: the ones that left the two days before this were not kept, and
-            # Send history brings those in too.
+            # Send history brings those in too. The same goes for the cycle tracking records,
+            # which were not kept at all.
             return {
                 **old_data,
                 "workouts": old_data.get("workouts") or {},
                 "activity": old_data.get("activity") or {},
                 "sleep": old_data.get("sleep") or {},
                 "past_workouts": old_data.get("past_workouts") or {},
+                "cycle": old_data.get("cycle") or {},
             }
         raise NotImplementedError
 
@@ -269,6 +279,11 @@ class HistoryWriter:
 
     async def async_load(self) -> None:
         self.ledger = Ledger.from_dict(await self._store.async_load())
+        # Saving the options reloads the entry, so this is where turning Keep cycle tracking
+        # records off takes effect: what was kept goes, from the file too, at once.
+        if not keep_cycle_records(self._entry) and has_cycle_records(self.ledger.cycle):
+            self.ledger.cycle = {}
+            await self._store.async_save(self.ledger.to_dict())
 
     async def async_flush(self) -> None:
         await self._store.async_save(self.ledger.to_dict())
@@ -281,7 +296,13 @@ class HistoryWriter:
     def async_apply(self, data: dict[str, Any]) -> HistoryChange:
         """Fold a payload into the ledger, import the rows it changed, and prune it."""
         tz = dt_util.get_default_time_zone()
-        change = apply_payload(self.ledger, data, tz=tz, apps=self._apps_on())
+        change = apply_payload(
+            self.ledger,
+            data,
+            tz=tz,
+            apps=self._apps_on(),
+            keep_cycle=keep_cycle_records(self._entry),
+        )
         if not change.is_empty:
             self._import(change, data, tz)
         if (change.old_days or change.old_hours) and self.available:
@@ -293,7 +314,7 @@ class HistoryWriter:
 
         pruned = self._prune(tz)
 
-        if pruned or not change.is_empty or change.workouts or change.nights:
+        if pruned or not change.is_empty or change.workouts or change.nights or change.cycle:
             self._store.async_delay_save(self.ledger.to_dict, SAVE_DELAY_SECONDS)
         return change
 

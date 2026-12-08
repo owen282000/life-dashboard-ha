@@ -5,6 +5,7 @@ Each phone is one device, with a sensor for every value it sends and long-term s
 - [What you get](#what-you-get)
 - [Exercise](#exercise)
 - [Sleep stages](#sleep-stages)
+- [Cycle tracking](#cycle-tracking)
 - [Screen time](#screen-time)
 - [A dashboard to start from](#a-dashboard-to-start-from)
 - [History](#history)
@@ -163,9 +164,9 @@ When **Apps to send** in the app leaves some apps out, `screen_time_today` and `
 
 ### What gets no sensor
 
-Eight of the 41 Health Connect types are event-like: mindfulness sessions, sexual activity, the cycle tracking types (period, flow, intermenstrual bleeding, ovulation tests, cervical mucus) and planned workouts. A single value can't represent them honestly, so they get no sensor. A planned workout is a plan rather than a measurement, and the phone sends only the plans that changed, so one payload can't say which workout is next. Mindfulness does count toward the [day statistics](#history). Meals are event-like too, and get [sensors](#nutrition-sensors) for what was eaten today. Workouts are event-like too, and get [sensors](#exercise) that show the last one and the sessions of the last two days.
+Eight of the 41 Health Connect types are event-like: mindfulness sessions, sexual activity, the cycle tracking types (period, flow, intermenstrual bleeding, ovulation tests, cervical mucus) and planned workouts. A single value can't represent them honestly, so they get no sensor. A planned workout is a plan rather than a measurement, and the phone sends only the plans that changed, so one payload can't say which workout is next. Mindfulness does count toward the [day statistics](#history). The cycle tracking records are kept for the action [`life_dashboard.get_cycle`](#cycle-tracking) when you turn on **Keep cycle tracking records**, which is off by default; while it's on, they are in the integration's file in `.storage` and so in every Home Assistant backup. Meals are event-like too, and get [sensors](#nutrition-sensors) for what was eaten today. Workouts are event-like too, and get [sensors](#exercise) that show the last one and the sessions of the last two days.
 
-For the raw records, add a second webhook URL in the app that points at your own backend or at an automation with a webhook trigger. Neither this integration nor MQTT passes them on.
+For the raw records of the others, add a second webhook URL in the app that points at your own backend or at an automation with a webhook trigger. Neither this integration nor MQTT passes them on.
 
 ## Exercise
 
@@ -362,6 +363,82 @@ nights:
 - **Only what the phone could say.** `source` and each of the minutes are left out when a session doesn't have them, as on the sensor: a session without stages has only its times, and a night with only `sleeping` has `asleep_minutes` and no deep, light or REM.
 - **`stages` is kept for the last 14 nights.** Older nights keep their minutes and return an empty list, as does a session that came without stages.
 - **How far back.** The integration keeps the nights of the last 400 days, counted from the newest one, and returns those.
+
+## Cycle tracking
+
+Periods, flow, bleeding between periods, ovulation tests and cervical mucus get no sensor: each is an event, and no single value says where in a cycle you are. With **Keep cycle tracking records** on, the integration keeps the records themselves, and the action `life_dashboard.get_cycle` returns them as response data, for cards, templates and scripts that work out a cycle day or a phase themselves.
+
+**Off by default.** Keeping cycle data is a choice, so **Configure** on the integration has **Keep cycle tracking records**, off until you turn it on for a phone. When it is off, the records the phone sends are dropped, as before this option existed, and the action returns an error that says where to turn it on. While it's on, the records are in the integration's file in `.storage`, and so in every Home Assistant backup made in that time. Turning it off deletes them from that file at once; a backup made before keeps what it had. Turning it on again starts empty: records from before come in with **Send history** in the app.
+
+```yaml
+action: life_dashboard.get_cycle
+data:
+  start: "2026-09-01"
+  end: "2026-10-31"
+response_variable: cycle
+```
+
+| Field | What it does |
+|---|---|
+| `config_entry` | Which phone to read. Only needed with more than one phone. |
+| `start` | The first day to return. Everything kept when left out. |
+| `end` | The last day to return, included. Up to the newest record when left out. |
+
+The response has one list per kind, oldest first, each one there also when it's empty:
+
+```yaml
+periods:
+  - start: "2026-10-01T00:00:00+02:00"
+    end: "2026-10-05T00:00:00+02:00"
+    source: com.example.cycleapp
+flow:
+  - time: "2026-10-02T00:00:00+02:00"
+    flow: medium                 # light, medium, heavy or unknown
+    source: com.example.cycleapp
+intermenstrual_bleeding:
+  - time: "2026-10-10T10:00:00+02:00"
+    source: com.example.cycleapp
+ovulation_tests:
+  - time: "2026-10-14T08:00:00+02:00"
+    result: positive             # positive, high, negative, inconclusive or unknown
+    source: com.example.cycleapp
+cervical_mucus:
+  - time: "2026-10-13T08:00:00+02:00"
+    appearance: egg_white        # dry, sticky, creamy, watery, egg_white, unusual or unknown
+    sensation: medium            # light, medium, heavy or unknown
+    source: com.example.cycleapp
+```
+
+- **The records as the phone sent them.** The times are in Home Assistant's time zone, and `source` is the app that wrote the record, left out when the phone didn't say. A value the apps don't send reads as `unknown`. Nothing is added: no cycle day, no phase and no prediction, because those depend on choices that are yours to make.
+- **The window.** A record is in it by its local day. A period is in it when any day from its start to its end is, so a period that began before `start`, or is still going, is in it.
+- **Deleted and edited records.** A record you delete on the phone leaves the list at the next sync, and an edit replaces it under the same record ID, such as a period that grows by a day. A copy from before a deletion that arrives later, from the app's outbox, doesn't bring the record back. When the app can't tell what was deleted for a kind (it names it in [`deletions_unavailable`](https://github.com/owen282000/life-dashboard-companion-app/blob/main/docs/webhook.md#deletions)), a record deleted then stays, and **Send history** doesn't remove it either, as it sends only the records that exist. Turning **Keep cycle tracking records** off and on again, then **Send history**, starts over from what the phone has.
+- **On an iPhone** Apple Health has no record for a period: the app builds one from the flow days, and sends it again when a day of it is logged. A deleted flow day leaves `flow` at the next sync, but no period is ever deleted, so a period keeps the days it had, and one whose days were all deleted stays. Where that matters, read the days from `flow`.
+- **How far back.** The integration keeps the records of the last 400 days, counted from the newest day it has anything for, and returns those. Records from before you turned it on weren't kept; **Send history** in the app brings them in.
+- **Nowhere else.** The records are in no sensor, no statistic and not in the diagnostics file, not even as a count. They are in the history file in `.storage`, with the rest of the [health data](troubleshooting.md#where-does-the-integration-keep-its-data). Sexual activity is not kept at all.
+
+```yaml
+# The day of the cycle, counted from the start of the last period, with Keep cycle tracking
+# records on. Like any sensor's, its state goes to the recorder; exclude it there if you'd
+# rather not keep it.
+template:
+  - triggers:
+      - trigger: time_pattern
+        hours: "/1"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: life_dashboard.get_cycle
+        data:
+          start: "{{ (now() - timedelta(days=60)).date() }}"
+        response_variable: cycle
+    sensor:
+      - name: "Cycle day"
+        unique_id: life_dashboard_cycle_day
+        availability: "{{ cycle.periods | count > 0 }}"
+        state: >
+          {% set p = cycle.periods | last | default(none) %}
+          {{ (now().date() - (p.start | as_datetime | as_local).date()).days + 1 if p else none }}
+```
 
 ## Screen time
 

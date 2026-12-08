@@ -6,6 +6,20 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Keep cycle tracking records**, an option under **Configure**, off by default. When it is
+  on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that a
+  phone sends are kept for 400 days, by their record ID and with their deletions. They are
+  stored in the integration's file in `.storage`, so every Home Assistant backup contains them
+  too. Turning it off deletes what was kept. They never get a sensor or a statistic, and they
+  stay out of the diagnostics, not even counted. Sexual activity is not kept.
+- The action `life_dashboard.get_cycle`, which returns those records for a phone as response
+  data, one list per kind, oldest first, with an optional `start` and `end` date, for cards,
+  templates and scripts that work out a cycle day or a phase themselves. With the option off, it
+  returns an error that says where to turn it on.
+  [docs/entities.md](docs/entities.md#cycle-tracking) has the details.
+
 ## [1.10.1] - 2026-12-24
 
 ### Fixed
