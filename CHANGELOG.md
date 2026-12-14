@@ -6,6 +6,19 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The rest of a meal's food label as day sums next to calories, protein, carbs and fat, each with
+  its own long-term statistic: `dietary_fibre_today`, `sugars_today`, `saturated_fat_today`,
+  `monounsaturated_fat_today`, `polyunsaturated_fat_today` and `trans_fat_today` in g,
+  `cholesterol_today`, `sodium_today`, `potassium_today` and `caffeine_today` in mg. Unsaturated
+  fat and the other vitamins and minerals, from calcium to vitamin K, get a sensor too, in g, mg
+  or μg, but it starts disabled so a food app that writes all of them doesn't fill the device
+  page; their statistics are kept either way. Each sensor appears once a meal carries its
+  nutrient, so what you get depends on what your food app writes. Meals taken in before this
+  only kept their calories, protein, carbs and fat; **Send history** in the app fills in their
+  nutrients without counting anything twice. Asked for in discussion #126.
+
 ### Changed
 
 - Pace, speed and cadence of a workout leave out the time it was paused or resting, so a run

@@ -121,8 +121,14 @@ What you ate today, from the meals the app you log food in writes to Health Conn
 | `protein_today` | g | `date` |
 | `carbs_today` | g | `date` |
 | `fat_today` | g | `date` |
+| `dietary_fibre_today`, `sugars_today`, `saturated_fat_today`, `monounsaturated_fat_today`, `polyunsaturated_fat_today`, `trans_fat_today` | g | `date` |
+| `cholesterol_today`, `sodium_today`, `potassium_today`, `caffeine_today` | mg | `date` |
 
-Each meal counts on the local day it ended, once: a meal sent again, or edited in the food app, replaces its own share. A meal without a fat figure still counts toward the calories. On Android, Health Connect doesn't tell the app which meals were deleted, so a meal you remove in the food app stays counted; on an iPhone it leaves the sums.
+Besides these, the rest of a food label gets a sensor that starts disabled: `unsaturated_fat_today` (g), the minerals `calcium_today`, `chloride_today`, `copper_today`, `iron_today`, `magnesium_today`, `manganese_today`, `phosphorus_today` and `zinc_today` (mg), `chromium_today`, `iodine_today`, `molybdenum_today` and `selenium_today` (μg), and the vitamins `vitamin_b6_today`, `vitamin_c_today`, `vitamin_e_today`, `thiamin_today`, `riboflavin_today`, `niacin_today` and `pantothenic_acid_today` (mg), `vitamin_a_today`, `vitamin_b12_today`, `vitamin_d_today`, `vitamin_k_today`, `biotin_today`, `folate_today` and `folic_acid_today` (μg). Open the device, show the disabled entities and enable the ones you follow.
+
+Each of these appears once a meal carries it, so a food app that only writes calories gives you `calories_eaten_today` and nothing else. Which ones arrive depends on what your food app writes. An iPhone doesn't send unsaturated fat, trans fat or folic acid: Apple Health has no place for them. Meals the integration took in before it knew these nutrients only had their calories, protein, carbs and fat kept; to fill the earlier days, use **Send history** in the app, and each meal adds its nutrients without counting its calories twice.
+
+Each meal counts on the local day it ended, once: a meal sent again, or edited in the food app, replaces its own share. A meal without a fat figure still counts toward the calories, and the same goes for every other nutrient. On Android, Health Connect doesn't tell the app which meals were deleted, so a meal you remove in the food app stays counted; on an iPhone it leaves the sums.
 
 ### Last sleep
 
@@ -473,6 +479,7 @@ A sensor can only hold now, so on its own a year of backfilled readings would al
 | `sleep_minutes`, `exercise_minutes`, `mindfulness_minutes` | The day's total in hours (the IDs keep their old names), from the sessions that ended that day. A workout that crosses midnight counts whole on the day it ended here, where the [exercise sensors](#exercise) split it. |
 | `hydration_total` | Liters drunk that day. |
 | `nutrition_calories` (kcal), `nutrition_protein`, `nutrition_carbs`, `nutrition_fat` (g) | What was eaten that day, from the meals that ended that day. |
+| `nutrition_dietary_fibre`, `nutrition_sodium`, `nutrition_vitamin_c` and the other [nutrients](#nutrition-sensors), each in the unit of its sensor (g, mg or μg) | The same for each nutrient, as soon as a meal carries it, also for a nutrient whose sensor is disabled. |
 | `screen_time` | Hours on the phone that day. Every sync carries the last seven days, so a day that was still running when it was sent is corrected by the next one. |
 | `app_<package>` | Hours in one app that day, for each app whose [sensor](#per-app) you enabled. |
 | `sleep_deep`, `sleep_light`, `sleep_rem`, `sleep_awake`, `sleep_asleep` | Hours of the [main night](#sleep-stages) of a wake date, one row per date as a mean: chart them with `stat_types: mean`, per day, week or month. A date with no main night, or a stage its source doesn't report, has no row. |
@@ -494,7 +501,7 @@ entities:
   - life_dashboard:<entry>_steps   # pick "Owen's Pixel steps" from the picker
 ```
 
-Distance is stored in km, and sleep, workouts, mindfulness, screen time, time in daylight and the Exercise ring in hours, so a statistics graph reads 42 km and 7.5 h without any setting. Home Assistant can't convert the unit of an external statistic in a graph, which is why they are stored that way. Steps, calories, water and weight keep steps, kcal, L and kg.
+Distance is stored in km, and sleep, workouts, mindfulness, screen time, time in daylight and the Exercise ring in hours, so a statistics graph reads 42 km and 7.5 h without any setting. Home Assistant can't convert the unit of an external statistic in a graph, which is why they are stored that way. Steps, calories, water and weight keep steps, kcal, L and kg, and the nutrients the g, mg or μg the phone sends them in.
 
 <p align="center">
   <img src="screenshots/statistics.png" alt="Two statistics graph cards fed by the integration: steps per week as bars, and heart rate per day as a line with its min and max band" width="520">
