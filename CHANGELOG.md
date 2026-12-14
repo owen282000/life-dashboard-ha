@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-14
+
 ### Added
 
 - The rest of a meal's food label as day sums next to calories, protein, carbs and fat, each with
