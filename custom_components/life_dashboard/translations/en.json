@@ -409,6 +409,117 @@
       "fat_today": {
         "name": "Fat today"
       },
+      "dietary_fibre_today": {
+        "name": "Fiber today"
+      },
+      "sugars_today": {
+        "name": "Sugars today"
+      },
+      "saturated_fat_today": {
+        "name": "Saturated fat today"
+      },
+      "monounsaturated_fat_today": {
+        "name": "Monounsaturated fat today"
+      },
+      "polyunsaturated_fat_today": {
+        "name": "Polyunsaturated fat today"
+      },
+      "unsaturated_fat_today": {
+        "name": "Unsaturated fat today"
+      },
+      "trans_fat_today": {
+        "name": "Trans fat today"
+      },
+      "cholesterol_today": {
+        "name": "Cholesterol today"
+      },
+      "sodium_today": {
+        "name": "Sodium today"
+      },
+      "potassium_today": {
+        "name": "Potassium today"
+      },
+      "calcium_today": {
+        "name": "Calcium today"
+      },
+      "chloride_today": {
+        "name": "Chloride today"
+      },
+      "chromium_today": {
+        "name": "Chromium today"
+      },
+      "copper_today": {
+        "name": "Copper today"
+      },
+      "iodine_today": {
+        "name": "Iodine today"
+      },
+      "iron_today": {
+        "name": "Iron today"
+      },
+      "magnesium_today": {
+        "name": "Magnesium today"
+      },
+      "manganese_today": {
+        "name": "Manganese today"
+      },
+      "molybdenum_today": {
+        "name": "Molybdenum today"
+      },
+      "phosphorus_today": {
+        "name": "Phosphorus today"
+      },
+      "selenium_today": {
+        "name": "Selenium today"
+      },
+      "zinc_today": {
+        "name": "Zinc today"
+      },
+      "vitamin_a_today": {
+        "name": "Vitamin A today"
+      },
+      "vitamin_b6_today": {
+        "name": "Vitamin B6 today"
+      },
+      "vitamin_b12_today": {
+        "name": "Vitamin B12 today"
+      },
+      "vitamin_c_today": {
+        "name": "Vitamin C today"
+      },
+      "vitamin_d_today": {
+        "name": "Vitamin D today"
+      },
+      "vitamin_e_today": {
+        "name": "Vitamin E today"
+      },
+      "vitamin_k_today": {
+        "name": "Vitamin K today"
+      },
+      "thiamin_today": {
+        "name": "Thiamin today"
+      },
+      "riboflavin_today": {
+        "name": "Riboflavin today"
+      },
+      "niacin_today": {
+        "name": "Niacin today"
+      },
+      "pantothenic_acid_today": {
+        "name": "Pantothenic acid today"
+      },
+      "biotin_today": {
+        "name": "Biotin today"
+      },
+      "folate_today": {
+        "name": "Folate today"
+      },
+      "folic_acid_today": {
+        "name": "Folic acid today"
+      },
+      "caffeine_today": {
+        "name": "Caffeine today"
+      },
       "screen_time_today": {
         "name": "Screen time today"
       },

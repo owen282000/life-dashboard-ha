@@ -70,6 +70,117 @@
       "exercise_yesterday": {
         "default": "mdi:run-fast"
       },
+      "dietary_fibre_today": {
+        "default": "mdi:barley"
+      },
+      "sugars_today": {
+        "default": "mdi:spoon-sugar"
+      },
+      "saturated_fat_today": {
+        "default": "mdi:oil"
+      },
+      "monounsaturated_fat_today": {
+        "default": "mdi:oil"
+      },
+      "polyunsaturated_fat_today": {
+        "default": "mdi:oil"
+      },
+      "unsaturated_fat_today": {
+        "default": "mdi:oil"
+      },
+      "trans_fat_today": {
+        "default": "mdi:oil"
+      },
+      "cholesterol_today": {
+        "default": "mdi:egg"
+      },
+      "sodium_today": {
+        "default": "mdi:shaker-outline"
+      },
+      "potassium_today": {
+        "default": "mdi:periodic-table"
+      },
+      "calcium_today": {
+        "default": "mdi:periodic-table"
+      },
+      "chloride_today": {
+        "default": "mdi:periodic-table"
+      },
+      "chromium_today": {
+        "default": "mdi:periodic-table"
+      },
+      "copper_today": {
+        "default": "mdi:periodic-table"
+      },
+      "iodine_today": {
+        "default": "mdi:periodic-table"
+      },
+      "iron_today": {
+        "default": "mdi:periodic-table"
+      },
+      "magnesium_today": {
+        "default": "mdi:periodic-table"
+      },
+      "manganese_today": {
+        "default": "mdi:periodic-table"
+      },
+      "molybdenum_today": {
+        "default": "mdi:periodic-table"
+      },
+      "phosphorus_today": {
+        "default": "mdi:periodic-table"
+      },
+      "selenium_today": {
+        "default": "mdi:periodic-table"
+      },
+      "zinc_today": {
+        "default": "mdi:periodic-table"
+      },
+      "vitamin_a_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_b6_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_b12_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_c_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_d_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_e_today": {
+        "default": "mdi:pill"
+      },
+      "vitamin_k_today": {
+        "default": "mdi:pill"
+      },
+      "thiamin_today": {
+        "default": "mdi:pill"
+      },
+      "riboflavin_today": {
+        "default": "mdi:pill"
+      },
+      "niacin_today": {
+        "default": "mdi:pill"
+      },
+      "pantothenic_acid_today": {
+        "default": "mdi:pill"
+      },
+      "biotin_today": {
+        "default": "mdi:pill"
+      },
+      "folate_today": {
+        "default": "mdi:pill"
+      },
+      "folic_acid_today": {
+        "default": "mdi:pill"
+      },
+      "caffeine_today": {
+        "default": "mdi:coffee"
+      },
       "app_screen_time": {
         "default": "mdi:application"
       },

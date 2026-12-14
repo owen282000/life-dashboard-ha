@@ -394,6 +394,60 @@ async def test_a_period_counts_its_first_day(hass: HomeAssistant, hass_client_no
     assert states == [1000.0, 2000.0, 3000.0, 4000.0]
 
 
+async def test_the_nutrients_of_meals_are_day_statistics_in_their_own_unit(
+    hass: HomeAssistant, hass_client_no_auth
+) -> None:
+    """Fiber in g, sodium in mg and vitamin D in micrograms, each a mass a graph can convert."""
+    entry = await _entry(hass)
+    client = await hass_client_no_auth()
+    day = (_today() - timedelta(days=1)).isoformat()
+    meals = [
+        {
+            "uuid": "a",
+            "start_time": f"{day}T07:00:00Z",
+            "end_time": f"{day}T07:30:00Z",
+            "calories": 450.0,
+            "dietary_fibre_g": 6.0,
+            "sodium_mg": 180.0,
+            "vitamin_d_mcg": 2.5,
+        },
+        {
+            "uuid": "b",
+            "start_time": f"{day}T11:00:00Z",
+            "end_time": f"{day}T11:30:00Z",
+            "sodium_mg": 420.0,
+        },
+    ]
+    assert await _post(client, _backfill(nutrition=meals)) == 200
+    # Sent again, nothing doubles.
+    assert await _post(client, _backfill(nutrition=meals)) == 200
+    await async_wait_recording_done(hass)
+
+    assert [r["state"] for r in _rows(hass, entry, "nutrition_sodium", "day", {"state"})] == [600.0]
+    assert [
+        r["state"] for r in _rows(hass, entry, "nutrition_dietary_fibre", "day", {"state"})
+    ] == [6.0]
+    items = {i["statistic_id"]: i for i in await async_list_statistic_ids(hass)}
+    expected = {
+        "nutrition_dietary_fibre": ("g", "Owen's Pixel fiber eaten"),
+        "nutrition_sodium": ("mg", "Owen's Pixel sodium eaten"),
+        "nutrition_vitamin_d": ("\u03bcg", "Owen's Pixel vitamin D eaten"),
+    }
+    for key, (unit, name) in expected.items():
+        item = items[statistic_id(entry, key)]
+        assert (item["statistics_unit_of_measurement"], item["name"]) == (unit, name)
+        assert item["unit_class"] == "mass"
+    # No statistic for a nutrient no meal carried.
+    assert statistic_id(entry, "nutrition_sugars") not in items
+
+    # As a graph asks for it with `unit: g`.
+    sid = statistic_id(entry, "nutrition_sodium")
+    rows = statistics_during_period(
+        hass, datetime(2020, 1, 1, tzinfo=UTC), None, {sid}, "day", {"mass": "g"}, {"state"}
+    )[sid]
+    assert [r["state"] for r in rows if r.get("state")] == [pytest.approx(0.6)]
+
+
 async def test_distance_is_kept_in_km_and_sleep_in_hours(
     hass: HomeAssistant, hass_client_no_auth
 ) -> None:
