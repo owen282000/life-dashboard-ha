@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-24
+
 ### Fixed
 
 - The long-term statistic of blood glucose now carries Home Assistant's blood glucose unit class,
