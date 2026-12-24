@@ -6,6 +6,12 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The long-term statistic of blood glucose now carries Home Assistant's blood glucose unit class,
+  so a statistics graph can show it in mg/dL as well as mmol/L. A glucose statistic you already
+  have gets the class with the next sync, its history included. Asked for on the feedback board.
+
 ## [1.10.0] - 2026-12-14
 
 ### Added

@@ -301,6 +301,34 @@ async def test_statistics_carry_a_unit_class_so_a_graph_can_convert(
     assert rows[-1]["sum"] == 2.5
 
 
+async def test_blood_glucose_in_a_graph_can_be_shown_in_mg_dl(
+    hass: HomeAssistant, hass_client_no_auth
+) -> None:
+    """Without the recorder's class a statistics graph can't turn mmol/L into mg/dL."""
+    entry = await _entry(hass)
+    client = await hass_client_no_auth()
+    glucose = [{"mmol_per_liter": 5.0, "time": "2026-03-01T08:10:00Z"}]
+    assert await _post(client, _backfill(blood_glucose=glucose)) == 200
+    await async_wait_recording_done(hass)
+
+    sid = statistic_id(entry, "blood_glucose")
+    classes = {
+        item["statistic_id"]: item["unit_class"] for item in await async_list_statistic_ids(hass)
+    }
+    assert classes[sid] == "blood_glucose_concentration"
+
+    rows = statistics_during_period(
+        hass,
+        datetime(2020, 1, 1, tzinfo=UTC),
+        None,
+        {sid},
+        "hour",
+        {"blood_glucose_concentration": "mg/dL"},
+        {"mean"},
+    )[sid]
+    assert round(rows[0]["mean"]) == 90
+
+
 async def test_an_app_whose_sensor_is_on_keeps_its_days_as_a_statistic(
     hass: HomeAssistant, hass_client_no_auth
 ) -> None:
