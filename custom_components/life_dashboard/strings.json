@@ -60,7 +60,7 @@
         },
         "data_description": {
           "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected.",
-          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days, for the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept."
+          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days. Every user of this Home Assistant can read them with the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept, but not from backups made before."
         },
         "sections": {
           "weight": {
@@ -158,7 +158,7 @@
         },
         "data_description": {
           "min_workout_minutes": "Workouts shorter than this are left out of Last workout, Exercise today and Exercise yesterday, such as a short walk the phone noticed by itself. 0 counts every workout. The exercise statistic is not affected.",
-          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days, for the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept."
+          "keep_cycle_records": "Off by default. When it is on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that this phone sends are kept for 400 days. Every user of this Home Assistant can read them with the action life_dashboard.get_cycle. They are stored in the integration's file in .storage, so every Home Assistant backup contains them too. They never get a sensor or a statistic. Turning it off deletes what was kept, but not from backups made before."
         }
       }
     },
@@ -663,7 +663,7 @@
     },
     "get_cycle": {
       "name": "Get cycle records",
-      "description": "Returns the cycle tracking records the integration keeps for a phone: the periods, menstrual flow, bleeding between periods, ovulation tests and cervical mucus, each kind as one list, oldest first, with its time in the local time zone, its values and the app that wrote it. A period is returned when any of its days falls in the window.",
+      "description": "Returns the cycle tracking records the integration keeps for a phone: the periods, menstrual flow, bleeding between periods, ovulation tests and cervical mucus. Each kind is a list, oldest first, and each record has its time in the local time zone, its values and the app that wrote it. A period is returned when any of its days falls in the window. Needs the option Keep cycle tracking records.",
       "fields": {
         "config_entry": {
           "name": "Phone",

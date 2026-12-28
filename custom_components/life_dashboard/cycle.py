@@ -2,7 +2,7 @@
 mucus, kept as records.
 
 A single value can't represent them honestly, so they get no sensor and no statistic. The
-ledger keeps the records instead, by uuid and with the same retention as the sessions.
+ledger keeps the records instead, by uuid, for as many days as it keeps the sessions.
 `cycle_records` returns them for the action `life_dashboard.get_cycle`, so that cards,
 templates and scripts can work out a cycle day or a phase themselves.
 
@@ -12,24 +12,43 @@ case.
 The ledger keeps what is in `Ledger.cycle`:
 
 records: payload key -> identity -> the record: its time, or a period's start and end, in
-seconds since the epoch, its values, the app that wrote it (source) and the moment of the
-payload it came with (at).
+seconds since the epoch, its values, the app that wrote it (source), the moment of the
+payload it came with (at), and for a flow day or a period that an iPhone sent it (iphone).
 gone: payload key -> identity -> at of the deletion, so a payload made before it cannot
 bring the record back, even when it arrives after the deletion.
+
+An iPhone has no record for a period: the app builds one from the flow days it reads
+around a change, and names it after the first (`_built_uuid`). So one period can come under
+several uuids and in parts, and when a flow day is deleted the phone names that day only.
+The ledger keeps what the phone said, and `_periods` works out the periods from the flow
+days when they are read; `_distrust` takes the end from a kept period that lost a day.
 
 Nothing here imports from Home Assistant.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, tzinfo
 from typing import Any, Final
+from uuid import UUID
 
-from .payload import is_own_record, parse_instant
+from .payload import SOURCE_HEALTHKIT_IOS, is_own_record, parse_instant
 
 UNKNOWN: Final = "unknown"
+
+PERIOD: Final = "menstruation_period"
+FLOW: Final = "menstruation_flow"
+
+_DAY: Final = 86_400.0
+#: Flow days further apart than this are two periods, as in the iPhone app.
+_PERIOD_GAP: Final = 2 * _DAY
+#: Later than any real moment, and still one a datetime holds in every time zone.
+_FAR: Final = 250_000_000_000.0
+#: Marks a flow day and a period that an iPhone sent. Never returned.
+_IPHONE: Final = "iphone"
 
 
 @dataclass(frozen=True)
@@ -45,9 +64,9 @@ class CycleKind:
 
 
 CYCLE_KINDS: Final[tuple[CycleKind, ...]] = (
-    CycleKind("menstruation_period", "periods", {}, interval=True),
+    CycleKind(PERIOD, "periods", {}, interval=True),
     CycleKind(
-        "menstruation_flow",
+        FLOW,
         "flow",
         {"flow": frozenset({"light", "medium", "heavy", UNKNOWN})},
     ),
@@ -72,10 +91,10 @@ CYCLE_KINDS: Final[tuple[CycleKind, ...]] = (
 _KINDS: Final[dict[str, CycleKind]] = {kind.key: kind for kind in CYCLE_KINDS}
 
 
-def _finite(value: Any) -> float | None:
+def _moment(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value) if math.isfinite(value) else None
+    return float(value) if 0 <= value < _FAR else None
 
 
 def _instant(value: Any) -> datetime | None:
@@ -123,6 +142,9 @@ def _read(kind: CycleKind, record: Any) -> tuple[str, dict[str, Any]] | None:
     source = record.get("source")
     if isinstance(source, str) and source:
         row["source"] = source
+    if not _readable(kind, row):
+        # A time from before 1970, which can't be given back in every time zone.
+        return None
     uuid = record.get("uuid")
     return (uuid if isinstance(uuid, str) and uuid else fallback), row
 
@@ -131,13 +153,18 @@ def _readable(kind: CycleKind, row: Any) -> bool:
     if not isinstance(row, dict):
         return False
     if kind.interval:
-        start = _finite(row.get("start"))
-        end = _finite(row.get("end"))
+        start = _moment(row.get("start"))
+        end = _moment(row.get("end"))
         if start is None or end is None or end < start:
             return False
-    elif _finite(row.get("time")) is None:
+    elif _moment(row.get("time")) is None:
         return False
-    return all(row.get(name) in allowed for name, allowed in kind.values.items())
+    if "at" in row and _moment(row["at"]) is None:
+        return False
+    texts = {name: row.get(name) for name in kind.values} | {"source": row.get("source", "")}
+    return all(isinstance(text, str) for text in texts.values()) and all(
+        texts[name] in allowed for name, allowed in kind.values.items()
+    )
 
 
 def clean_cycle(raw: Any) -> dict[str, Any]:
@@ -163,7 +190,7 @@ def clean_cycle(raw: Any) -> dict[str, Any]:
         moments = {
             identity: float(at)
             for identity, at in (deletions.items() if isinstance(deletions, dict) else ())
-            if _finite(at) is not None
+            if _moment(at) is not None
         }
         if moments:
             store["gone"][key] = moments
@@ -180,16 +207,28 @@ def _newer_than(row: dict[str, Any] | None, at: float | None) -> bool:
     return row is not None and at is not None and row.get("at") is not None and row["at"] > at
 
 
-def _without_at(row: dict[str, Any]) -> dict[str, Any]:
-    return {name: value for name, value in row.items() if name != "at"}
+def _same(known: dict[str, Any] | None, row: dict[str, Any]) -> bool:
+    """Whether a kept record says the same as one without its `at`."""
+    return known is not None and {k: v for k, v in known.items() if k != "at"} == row
 
 
-def apply_cycle(store: dict[str, Any], data: dict[str, Any], *, at: float | None) -> bool:
+def _seen_again(known: dict[str, Any], at: float | None) -> None:
+    """What is kept holds at `at`, so an older payload that arrives late, such as a deletion
+    from before that, doesn't change it."""
+    if at is not None:
+        known["at"] = max(known.get("at", at), at)
+
+
+def apply_cycle(
+    store: dict[str, Any], data: dict[str, Any], *, at: float | None, now: datetime
+) -> bool:
     """Fold one payload's cycle records and deletions into the kept ones, by identity.
 
     `at` is the moment the payload was made (`sleep.payload_moment`), the order that says
     which of two versions is newer: a payload can wait in the app's outbox and arrive after
-    a newer one. Without it, what arrives last wins.
+    a newer one. Without it, what arrives last wins. `now` is when the payload arrived. A
+    payload can't be made after that, so a phone whose clock runs ahead counts as `now`;
+    otherwise nothing it sends with the right time could change those records any more.
 
     Deletions come first, as for the nights: an older Android app sends one uuid as both a
     record and a deletion, and the record has to survive that. A deletion is remembered
@@ -199,42 +238,71 @@ def apply_cycle(store: dict[str, Any], data: dict[str, Any], *, at: float | None
     """
     records: dict[str, dict[str, dict[str, Any]]] = store.setdefault("records", {})
     gone: dict[str, dict[str, float]] = store.setdefault("gone", {})
+    arrived = now.timestamp()
+    if at is not None:
+        at = min(at, arrived)
+    iphone = data.get("source") == SOURCE_HEALTHKIT_IOS
     changed = False
+    # An iPhone's flow days that are gone, with the moment of the deletion: those this payload
+    # deletes, and those it still has but that were deleted after it was made.
+    lost: dict[float, float | None] = {}
+    refused: dict[float, float | None] = {}
 
     deleted = data.get("deleted_records")
     for entry in deleted if isinstance(deleted, list) else ():
-        if not isinstance(entry, dict) or entry.get("type") not in _KINDS:
+        if not isinstance(entry, dict):
             continue
-        uuid = entry.get("uuid")
-        if not isinstance(uuid, str) or not uuid:
+        key, uuid = entry.get("type"), entry.get("uuid")
+        if not isinstance(key, str) or key not in _KINDS or not isinstance(uuid, str) or not uuid:
             continue
-        key = entry["type"]
-        known = records.get(key, {})
-        if _newer_than(known.get(uuid), at):
-            # Written again after this deletion was made.
-            continue
-        if known.pop(uuid, None) is not None:
-            changed = True
-        if at is not None and gone.get(key, {}).get(uuid, -math.inf) < at:
-            gone.setdefault(key, {})[uuid] = at
-            changed = True
+        names = [(key, uuid)]
+        if iphone and key == FLOW:
+            # The app never names a period as deleted. The one that began on this day is
+            # outdated too, and an older payload must not bring it back.
+            names.append((PERIOD, _built_uuid(uuid)))
+        for part, name in names:
+            known = records.get(part, {})
+            if _newer_than(known.get(name), at):
+                # Written again after this deletion was made.
+                break
+            if (row := known.pop(name, None)) is not None:
+                changed = True
+                if iphone and part == FLOW:
+                    lost[row["time"]] = at
+            if at is not None and gone.get(part, {}).get(name, -math.inf) < at:
+                gone.setdefault(part, {})[name] = at
+                changed = True
 
-    for key, kind in _KINDS.items():
+    # The periods last: an iPhone's kept ones are checked against the flow days first.
+    for kind in sorted(CYCLE_KINDS, key=lambda kind: kind.interval):
+        key = kind.key
+        if kind.interval:
+            changed |= _distrust(store, lost)
         incoming = data.get(key)
         for record in incoming if isinstance(incoming, list) else ():
             item = _read(kind, record)
-            if item is None:
+            if item is None or _last_moment(kind, item[1]) > arrived + _DAY:
+                # Unreadable, or dated after tomorrow: a typo or a wrong clock.
                 continue
             identity, row = item
+            if iphone and key in (FLOW, PERIOD):
+                if key == PERIOD and identity != record.get("uuid"):
+                    # From an app before 1.5.0, and nothing would ever replace or delete it.
+                    # The flow days say enough.
+                    continue
+                row[_IPHONE] = True
             known = records.get(key, {}).get(identity)
             if at is not None:
-                deleted_at = gone.get(key, {}).get(identity)
-                if deleted_at is not None and deleted_at > at:
+                deleted_at = gone.get(key, {}).get(identity, -math.inf)
+                if deleted_at > at:
+                    if iphone and key == FLOW:
+                        refused[row["time"]] = deleted_at
                     continue
-                if _newer_than(known, at) and _without_at(known) != row:
-                    # An older version of a record that was edited since.
+                if _newer_than(known, at):
+                    # An older version of the record, or the same one.
                     continue
-            if known is not None and _without_at(known) == row:
+            if _same(known, row):
+                _seen_again(known, at)
                 continue
             if at is not None:
                 row["at"] = at
@@ -242,8 +310,72 @@ def apply_cycle(store: dict[str, Any], data: dict[str, Any], *, at: float | None
             gone.get(key, {}).pop(identity, None)
             changed = True
 
+    changed |= _distrust(store, refused)
     _tidy(store)
     return changed
+
+
+def _built_uuid(first: str) -> str:
+    """The uuid the iPhone app gives the period that begins with the flow day `first`."""
+    raw = bytearray(hashlib.sha256(f"menstruation-period:{first}".encode()).digest()[:16])
+    raw[6] = raw[6] & 0x0F | 0x50
+    raw[8] = raw[8] & 0x3F | 0x80
+    return str(UUID(bytes=bytes(raw))).upper()
+
+
+def _distrust(store: dict[str, Any], lost: dict[float, float | None]) -> bool:
+    """Take the end from an iPhone's kept periods that have a lost flow day in them, unless
+    the app built them after that deletion. Returns whether a period changed.
+
+    With its first day held, the flow days tell the rest (`_periods`). Without it, the option
+    was turned on halfway: days are missing from the flow, so the period only gets shorter
+    when the lost day was its last, and no further than the days left allow.
+    """
+    records = store["records"]
+    held = {row["time"] for row in records.get(FLOW, {}).values() if _IPHONE in row}
+    periods = [row for row in records.get(PERIOD, {}).values() if _IPHONE in row]
+    changed = False
+    # A day that was logged again is not lost.
+    for day in sorted(lost.keys() - held):
+        for row in periods:
+            start, end = row["start"], row["end"]
+            if not start <= day <= end or _newer_than(row, lost[day]):
+                continue
+            if start in held:
+                end = start
+            elif end - day <= _DAY and not any(day < other <= end for other in held):
+                # The end can be up to a day after the start of the last flow day.
+                before = [other for other in held if start <= other < day]
+                end = max(before, default=max(start, day - _DAY))
+            else:
+                continue
+            row["end"] = end
+            # So an older payload doesn't put the end back.
+            _seen_again(row, lost[day])
+            changed = True
+    return changed
+
+
+def _periods(store: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """The periods with their identity. Android's are records of their own. An iPhone's are
+    worked out from its flow days and the periods the app sent, by the app's own rule: what
+    is at most 48 hours apart is one period."""
+    records = store.get("records", {})
+    kept = records.get(PERIOD, {})
+    # Of two apps that log one day, the app goes by the lowest uuid.
+    days = [row for _, row in sorted(records.get(FLOW, {}).items()) if _IPHONE in row]
+    parts = [{**row, "start": row["time"], "end": row["time"]} for row in days]
+    # After the flow days: a period has the source of its first day, when that is held.
+    parts += [dict(row) for row in kept.values() if _IPHONE in row]
+    joined: list[dict[str, Any]] = []
+    for part in sorted(parts, key=lambda part: part["start"]):
+        if joined and part["start"] - joined[-1]["end"] <= _PERIOD_GAP:
+            joined[-1]["end"] = max(joined[-1]["end"], part["end"])
+        else:
+            joined.append(part)
+    return [(identity, row) for identity, row in kept.items() if _IPHONE not in row] + [
+        ("", row) for row in joined
+    ]
 
 
 def _tidy(store: dict[str, Any]) -> None:
@@ -260,8 +392,7 @@ def _last_moment(kind: CycleKind, row: dict[str, Any]) -> float:
 
 def prune_cycle(store: dict[str, Any], *, before: date, tz: tzinfo) -> bool:
     """Drop the records that ended before the local day `before`, and the deletions
-    remembered from before it, as the ledger drops old sessions. Return whether anything was
-    dropped."""
+    remembered from before it. Return whether anything was dropped."""
     boundary = datetime.combine(before, time.min, tzinfo=tz).timestamp()
     dropped = False
     for key, rows in store.get("records", {}).items():
@@ -309,12 +440,13 @@ def cycle_records(
 
     A record is in a list when its local day lies in the window, both ends included; a
     period when any day from its start to its end does, so one that began before the window
-    and is still going is in it.
+    can be in it. A period that is still going ends on the last day the phone sent.
     """
     listed: dict[str, list[dict[str, Any]]] = {}
     for key, kind in _KINDS.items():
         rows = []
-        for identity, row in store.get("records", {}).get(key, {}).items():
+        kept = store.get("records", {}).get(key, {}).items()
+        for identity, row in _periods(store) if kind.interval else kept:
             first = _day(row["start"] if kind.interval else row["time"], tz)
             last = _day(_last_moment(kind, row), tz)
             if (start is not None and last < start) or (end is not None and first > end):

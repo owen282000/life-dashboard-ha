@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any, Final
 
-from .cycle import apply_cycle, clean_cycle, has_cycle_records, prune_cycle
+from .cycle import apply_cycle, clean_cycle, has_cycle_records
 from .payload import ACTIVITY_RINGS, NUTRIENTS, is_own_record, parse_instant
 from .sleep import (
     NIGHT_STATISTICS,
@@ -417,9 +417,9 @@ def apply_payload(
 ) -> HistoryChange:
     """Fold one payload into the ledger, and report what it changed.
 
-    `now` decides which workouts are recent enough to keep, and how long a past one has
-    waited for its records; it is the moment the payload arrives, which only a test has a
-    reason to set.
+    `now` decides which workouts are recent enough to keep, how long a past one has waited
+    for its records, and which cycle tracking records lie in the future; it is the moment the
+    payload arrives, which only a test has a reason to set.
 
     `keep_cycle` is the Keep cycle tracking records option. When it is off, the cycle
     tracking records are dropped, as before this option existed, and so are their
@@ -436,10 +436,11 @@ def apply_payload(
     if data.get("test") is True:
         return HistoryChange()
 
+    now = now or datetime.now(UTC)
     _apply_daily_totals(ledger, data.get("daily_totals"), DAILY_TOTAL_KEYS, day_changes, old_days)
     _apply_daily_totals(ledger, data.get(ACTIVITY_RINGS), RING_KEYS, day_changes, old_days)
     _apply_screen_time(ledger, data, day_changes, old_days, apps)
-    cycle = apply_cycle(ledger.cycle, data, at=payload_moment(data)) if keep_cycle else False
+    cycle = keep_cycle and apply_cycle(ledger.cycle, data, at=payload_moment(data), now=now)
     nights = NightFold(
         ledger.sleep, ledger.sessions, data.get("sleep"), tz=tz, at=payload_moment(data)
     )
@@ -452,7 +453,6 @@ def apply_payload(
         _note_day(day_changes, SLEEP_SESSIONS, date.fromisoformat(iso))
         _hold_emptied_day(ledger, SLEEP_SESSIONS, iso)
     _apply_measured(ledger, data, _first_hour(ledger, tz), hour_changes, old_hours)
-    now = now or datetime.now(UTC)
     # The records first: a workout that leaves the two days takes its details along as
     # they are with this payload in.
     records = apply_records(ledger.activity, data, now=now)
@@ -633,10 +633,13 @@ def _apply_session_deletions(
         if series.key != SLEEP_SESSIONS:
             arrays.setdefault(series.array, []).append(series.key)
     for entry in entries:
-        if not isinstance(entry, dict) or entry.get("type") not in arrays:
+        if not isinstance(entry, dict):
             continue
-        for key in arrays[entry["type"]]:
-            previous = ledger.sessions.get(key, {}).pop(entry.get("uuid"), None)
+        kind, uuid = entry.get("type"), entry.get("uuid")
+        if not isinstance(kind, str) or not isinstance(uuid, str):
+            continue
+        for key in arrays.get(kind, ()):
+            previous = ledger.sessions.get(key, {}).pop(uuid, None)
             if previous is None:
                 continue
             _note_day(changes, key, date.fromisoformat(previous[0]))
@@ -1018,19 +1021,18 @@ def prune(ledger: Ledger, *, before: date, tz: tzinfo) -> bool:
     sum it had, and nothing before `before` is taken in again: a repeat of a pruned day
     would otherwise count once in the carried sum and once more as a day of its own.
 
-    The kept workouts are left alone; they hold yesterday and today only. The nights, the
-    past workouts and the cycle tracking records are pruned on their own: a phone that took
-    over a history has a kept_from that says nothing about them, and being no sum they have
-    nothing to carry. Returns whether anything was dropped, so the ledger is written only
-    then.
+    The kept workouts are left alone; they hold yesterday and today only. The nights and the
+    past workouts are pruned on their own: a phone that took over a history has a kept_from
+    that says nothing about them, and being no sum they have nothing to carry. The cycle
+    tracking records go by today instead (`HistoryWriter.async_prune_cycle`). Returns whether
+    anything was dropped, so the ledger is written only then.
     """
     cutoff = before.isoformat()
     nights_dropped = prune_nights(ledger.sleep, before=before)
     workouts_dropped = prune_past(ledger.past_workouts, before=before, tz=tz)
-    cycle_dropped = prune_cycle(ledger.cycle, before=before, tz=tz)
     if ledger.kept_from is not None and cutoff <= ledger.kept_from:
         # Nothing older than kept_from is taken in, so there is nothing to drop.
-        return nights_dropped or workouts_dropped or cycle_dropped
+        return nights_dropped or workouts_dropped
 
     dropped = False
     for key, days in ledger.days.items():
@@ -1051,7 +1053,7 @@ def prune(ledger: Ledger, *, before: date, tz: tzinfo) -> bool:
     # never kept, so taking it in later counts it once.
     if dropped:
         ledger.kept_from = cutoff
-    return dropped or nights_dropped or workouts_dropped or cycle_dropped
+    return dropped or nights_dropped or workouts_dropped
 
 
 def earliest_day(change: HistoryChange) -> date | None:

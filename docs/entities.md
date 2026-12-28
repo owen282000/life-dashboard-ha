@@ -368,7 +368,13 @@ nights:
 
 Periods, flow, bleeding between periods, ovulation tests and cervical mucus get no sensor: each is an event, and no single value says where in a cycle you are. With **Keep cycle tracking records** on, the integration keeps the records themselves, and the action `life_dashboard.get_cycle` returns them as response data, for cards, templates and scripts that work out a cycle day or a phase themselves.
 
-**Off by default.** Keeping cycle data is a choice, so **Configure** on the integration has **Keep cycle tracking records**, off until you turn it on for a phone. When it is off, the records the phone sends are dropped, as before this option existed, and the action returns an error that says where to turn it on. While it's on, the records are in the integration's file in `.storage`, and so in every Home Assistant backup made in that time. Turning it off deletes them from that file at once; a backup made before keeps what it had. Turning it on again starts empty: records from before come in with **Send history** in the app.
+**Off by default.** Keeping cycle data is a choice, so **Configure** on the integration has **Keep cycle tracking records**, off until you turn it on for a phone. When it is off, the records the phone sends are dropped, as before this option existed, and the action returns an error that says where to turn it on. While it's on:
+
+- The records are in the integration's file in `.storage`, and so in every Home Assistant backup made in that time.
+- Every user of your Home Assistant can call the action, not only administrators, as with the sensors.
+- An automation or script that calls the action keeps the response in its [trace](https://www.home-assistant.io/docs/automation/troubleshooting/), and Home Assistant saves traces in `.storage` too.
+
+Turning it off deletes the records from the integration's file at once. A backup made before and a trace keep what they had. Turning it on again starts empty: records from before come in with **Send history** in the app. Removing the phone deletes the records with it.
 
 ```yaml
 action: life_dashboard.get_cycle
@@ -409,17 +415,19 @@ cervical_mucus:
     source: com.example.cycleapp
 ```
 
-- **The records as the phone sent them.** The times are in Home Assistant's time zone, and `source` is the app that wrote the record, left out when the phone didn't say. A value the apps don't send reads as `unknown`. Nothing is added: no cycle day, no phase and no prediction, because those depend on choices that are yours to make.
-- **The window.** A record is in it by its local day. A period is in it when any day from its start to its end is, so a period that began before `start`, or is still going, is in it.
-- **Deleted and edited records.** A record you delete on the phone leaves the list at the next sync, and an edit replaces it under the same record ID, such as a period that grows by a day. A copy from before a deletion that arrives later, from the app's outbox, doesn't bring the record back. When the app can't tell what was deleted for a kind (it names it in [`deletions_unavailable`](https://github.com/owen282000/life-dashboard-companion-app/blob/main/docs/webhook.md#deletions)), a record deleted then stays, and **Send history** doesn't remove it either, as it sends only the records that exist. Turning **Keep cycle tracking records** off and on again, then **Send history**, starts over from what the phone has.
-- **On an iPhone** Apple Health has no record for a period: the app builds one from the flow days, and sends it again when a day of it is logged. A deleted flow day leaves `flow` at the next sync, but no period is ever deleted, so a period keeps the days it had, and one whose days were all deleted stays. Where that matters, read the days from `flow`.
-- **How far back.** The integration keeps the records of the last 400 days, counted from the newest day it has anything for, and returns those. Records from before you turned it on weren't kept; **Send history** in the app brings them in.
+- **The records as the phone sent them.** The times are in Home Assistant's time zone, and `source` is the app that wrote the record, left out when the phone didn't say. A value the apps don't send reads as `unknown`. A later version can add values, so treat one you don't know as `unknown`. Nothing is added: no cycle day, no phase and no prediction, because those depend on choices that are yours to make.
+- **The last day of a period.** `end` lies on the last day, and that day counts: the length in days is the date of `end` minus the date of `start`, plus 1. How the day is written depends on the app: `end` can be the start of that day, as on an iPhone, or a later moment. An app that ends its last day at midnight has its `end` on the day after.
+- **The window.** A record is in it by its local day. A period is in it when any day from its start to its end is, so one that began before `start` is in it too. A period that is still going has the `end` the phone last sent, not an open one, so leave some days before today in the window to find it.
+- **Time zones and more than one app.** A record logged while the phone was in another time zone can fall on the day before or after. On Android, two apps that log the same period each have their own entry; pick one by its `source`.
+- **Deleted and edited records.** A record you delete on the phone leaves the list at the next sync, and on Android an edit replaces it under the same record ID, such as a period that grows by a day. A copy from before a deletion that arrives later, from the app's outbox, doesn't bring the record back. When the app can't tell what was deleted for a kind (it names it in [`deletions_unavailable`](https://github.com/owen282000/life-dashboard-companion-app/blob/main/docs/webhook.md#deletions)), a record deleted then stays, and **Send history** doesn't remove it either, as it sends only the records that exist. Turning **Keep cycle tracking records** off and on again, then **Send history**, starts over from what the phone has.
+- **A late edit on Android.** The app finds a record by its start, so a change to a period more than about a week after it began doesn't come with a sync. **Send history** brings it in.
+- **On an iPhone** Apple Health has no record for a period. The app builds one from the flow days, and names only a flow day as deleted. So the integration keeps the flow days and the periods the app sent, and works out the list when you call the action: flow days at most 48 hours apart are one period, as in the app, and `end` is the last of them. A flow day you add, change or delete changes the period with it, also when that makes it start earlier, splits it in two or leaves nothing of it. Use **Send history** right after you turn the option on: the flow days from before that are missing until then, and deleting one of them may not change its period. A deletion that arrives before an older payload, from the app's outbox, can also leave a period too long. Turning the option off and on again, then **Send history**, puts either right.
+- **How far back.** The integration keeps the records of the last 400 days, counted from today, also when the phone stops sending. Records from before you turned it on weren't kept; **Send history** in the app brings them in. A record dated more than a day in the future is left out.
 - **Nowhere else.** The records are in no sensor, no statistic and not in the diagnostics file, not even as a count. They are in the history file in `.storage`, with the rest of the [health data](troubleshooting.md#where-does-the-integration-keep-its-data). Sexual activity is not kept at all.
 
 ```yaml
-# The day of the cycle, counted from the start of the last period, with Keep cycle tracking
-# records on. Like any sensor's, its state goes to the recorder; exclude it there if you'd
-# rather not keep it.
+# The day of the cycle, counted from the start of the last period. Unavailable when there was
+# no period in the last 60 days, or when Keep cycle tracking records is off.
 template:
   - triggers:
       - trigger: time_pattern
@@ -428,16 +436,27 @@ template:
         event: start
     actions:
       - action: life_dashboard.get_cycle
+        continue_on_error: true
         data:
+          # With more than one phone, add config_entry with the phone's entry ID.
           start: "{{ (now() - timedelta(days=60)).date() }}"
         response_variable: cycle
     sensor:
       - name: "Cycle day"
         unique_id: life_dashboard_cycle_day
-        availability: "{{ cycle.periods | count > 0 }}"
+        availability: "{{ cycle is defined and cycle.periods | count > 0 }}"
         state: >
-          {% set p = cycle.periods | last | default(none) %}
-          {{ (now().date() - (p.start | as_datetime | as_local).date()).days + 1 if p else none }}
+          {% set start = (cycle.periods | last).start | as_datetime | as_local %}
+          {{ (now().date() - start.date()).days + 1 }}
+```
+
+This sensor is a copy that the option doesn't manage. Its states go to the recorder, which keeps them for 10 days by default, and from there into backups, and every user of your Home Assistant can see it. Turning **Keep cycle tracking records** off doesn't delete its history. With the option off, the sensor is unavailable and Home Assistant logs an error every hour, as the action refuses; remove the sensor when you don't need it any more. To keep it out of the recorder:
+
+```yaml
+recorder:
+  exclude:
+    entities:
+      - sensor.cycle_day
 ```
 
 ## Screen time

@@ -1,0 +1,68 @@
+{
+  "version": 5,
+  "spec": "1.4.0",
+  "about": "Requests in the shape and bytes the Life Dashboard apps write, built by vectors/generate.py from the apps' documentation and code, not captured from a phone. With their X-Signature, the status a receiver answers, and what it holds afterwards. See vectors/README.md.",
+  "signature": "X-Signature = \"sha256=\" + lowercase hex(HMAC-SHA256(key = secret as UTF-8, message = body as UTF-8))",
+  "cases": [
+    {
+      "name": "ios-period-new-uuid",
+      "level": "should",
+      "about": "An iOS period of two flow days, then a day before them is logged: sync 48 sends the period again with a new first day and so a new uuid. The stored period from the same source overlaps it: replace it.",
+      "secret": "q7Vx2LmN9pRt4KwZ8sYb3HcJ6fGd1EaU0oTiXnQyWvM",
+      "requests": [
+        {
+          "body": "{\"app_version\":\"1.15.0\",\"menstruation_flow\":[{\"flow\":\"medium\",\"source\":\"Alex’s iPhone\",\"time\":\"2026-11-15T23:00:00Z\",\"uuid\":\"6D2A9F14-0C7B-4E38-A1D5-93B0E7C24F86\"},{\"flow\":\"medium\",\"source\":\"Alex’s iPhone\",\"time\":\"2026-11-16T23:00:00Z\",\"uuid\":\"B83E1C50-7A2D-4F96-8C14-2E6F0D9A7B31\"}],\"menstruation_period\":[{\"end_time\":\"2026-11-16T23:00:00Z\",\"source\":\"Alex’s iPhone\",\"start_time\":\"2026-11-15T23:00:00Z\",\"uuid\":\"26BE09BC-F2FD-53D0-B0F9-B719FC147298\"}],\"sequence\":47,\"source\":\"healthkit_ios\",\"timestamp\":\"2026-11-17T07:12:40Z\",\"timezone\":\"Europe\\/Amsterdam\"}",
+          "signature": "sha256=c1402c8e8805d29286c92e9903ba28a4e762b7d1eaa137f081023457877d2c23",
+          "clock": "2026-11-17T07:12:42Z",
+          "expect": {
+            "status": 200,
+            "signature": "valid"
+          }
+        },
+        {
+          "body": "{\"app_version\":\"1.15.0\",\"menstruation_flow\":[{\"flow\":\"medium\",\"source\":\"Alex’s iPhone\",\"time\":\"2026-11-14T23:00:00Z\",\"uuid\":\"0F7C3B92-5E1A-4D68-B2C7-4A9E8D1F6053\"}],\"menstruation_period\":[{\"end_time\":\"2026-11-16T23:00:00Z\",\"source\":\"Alex’s iPhone\",\"start_time\":\"2026-11-14T23:00:00Z\",\"uuid\":\"30F5B8F5-5D1C-5977-886E-81935B192986\"}],\"sequence\":48,\"source\":\"healthkit_ios\",\"timestamp\":\"2026-11-17T20:41:09Z\",\"timezone\":\"Europe\\/Amsterdam\"}",
+          "signature": "sha256=1c86a7a060cd3aff56b7f28f7281a461ac6432f0e7f183b5a63a4783ec393fd2",
+          "clock": "2026-11-17T20:41:11Z",
+          "expect": {
+            "status": 200,
+            "signature": "valid"
+          }
+        }
+      ],
+      "state": {
+        "records": {
+          "menstruation_flow": {
+            "6D2A9F14-0C7B-4E38-A1D5-93B0E7C24F86": {
+              "flow": "medium",
+              "source": "Alex’s iPhone",
+              "time": "2026-11-15T23:00:00Z",
+              "uuid": "6D2A9F14-0C7B-4E38-A1D5-93B0E7C24F86"
+            },
+            "B83E1C50-7A2D-4F96-8C14-2E6F0D9A7B31": {
+              "flow": "medium",
+              "source": "Alex’s iPhone",
+              "time": "2026-11-16T23:00:00Z",
+              "uuid": "B83E1C50-7A2D-4F96-8C14-2E6F0D9A7B31"
+            },
+            "0F7C3B92-5E1A-4D68-B2C7-4A9E8D1F6053": {
+              "flow": "medium",
+              "source": "Alex’s iPhone",
+              "time": "2026-11-14T23:00:00Z",
+              "uuid": "0F7C3B92-5E1A-4D68-B2C7-4A9E8D1F6053"
+            }
+          },
+          "menstruation_period": {
+            "30F5B8F5-5D1C-5977-886E-81935B192986": {
+              "end_time": "2026-11-16T23:00:00Z",
+              "source": "Alex’s iPhone",
+              "start_time": "2026-11-14T23:00:00Z",
+              "uuid": "30F5B8F5-5D1C-5977-886E-81935B192986"
+            }
+          }
+        },
+        "days": {},
+        "buckets": {}
+      }
+    }
+  ]
+}

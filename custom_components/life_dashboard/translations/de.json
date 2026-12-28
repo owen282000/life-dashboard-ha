@@ -60,7 +60,7 @@
         },
         "data_description": {
           "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert.",
-          "keep_cycle_records": "Standardmäßig aus. Wenn eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang für die Aktion life_dashboard.get_cycle gespeichert. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war."
+          "keep_cycle_records": "Standardmäßig aus. Ist die Option eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang gespeichert. Jeder Benutzer dieses Home Assistant kann sie mit der Aktion life_dashboard.get_cycle abrufen. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war, aber nicht aus früheren Backups."
         },
         "sections": {
           "weight": {
@@ -158,7 +158,7 @@
         },
         "data_description": {
           "min_workout_minutes": "Kürzere Trainings fehlen in „Letztes Training“, „Training heute“ und „Training gestern“, zum Beispiel ein kurzer Spaziergang, den das Telefon selbst erkannt hat. 0 zählt jedes Training. Die Statistik für Training bleibt unverändert.",
-          "keep_cycle_records": "Standardmäßig aus. Wenn eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang für die Aktion life_dashboard.get_cycle gespeichert. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war."
+          "keep_cycle_records": "Standardmäßig aus. Ist die Option eingeschaltet, werden die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und der Zervixschleim, die dieses Telefon sendet, 400 Tage lang gespeichert. Jeder Benutzer dieses Home Assistant kann sie mit der Aktion life_dashboard.get_cycle abrufen. Sie liegen in der Datei der Integration in .storage und sind damit in jedem Backup von Home Assistant enthalten. Einen Sensor oder eine Statistik bekommen sie nie. Ausschalten löscht, was gespeichert war, aber nicht aus früheren Backups."
         }
       }
     },
@@ -663,7 +663,7 @@
     },
     "get_cycle": {
       "name": "Zyklusdaten abrufen",
-      "description": "Gibt die Einträge zur Zyklusverfolgung zurück, die die Integration für ein Telefon speichert: die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und den Zervixschleim, jede Art als eine Liste, der älteste Eintrag zuerst, mit seiner Zeit in der lokalen Zeitzone, seinen Werten und der App, die ihn geschrieben hat. Eine Periode wird zurückgegeben, wenn einer ihrer Tage im Zeitraum liegt.",
+      "description": "Gibt die Einträge zur Zyklusverfolgung zurück, die die Integration für ein Telefon speichert: die Perioden, die Blutungsstärke, Zwischenblutungen, Ovulationstests und den Zervixschleim. Jede Art ist eine Liste, der älteste Eintrag zuerst, und jeder Eintrag hat seine Zeit in der lokalen Zeitzone, seine Werte und die App, die ihn geschrieben hat. Eine Periode wird zurückgegeben, wenn einer ihrer Tage im Zeitraum liegt. Dafür muss „Zyklusdaten speichern“ eingeschaltet sein.",
       "fields": {
         "config_entry": {
           "name": "Telefon",

@@ -10,15 +10,28 @@ All notable changes to this integration are documented here. The format follows
 
 - **Keep cycle tracking records**, an option under **Configure**, off by default. When it is
   on, the periods, flow, bleeding between periods, ovulation tests and cervical mucus that a
-  phone sends are kept for 400 days, by their record ID and with their deletions. They are
-  stored in the integration's file in `.storage`, so every Home Assistant backup contains them
-  too. Turning it off deletes what was kept. They never get a sensor or a statistic, and they
-  stay out of the diagnostics, not even counted. Sexual activity is not kept.
+  phone sends are kept for 400 days. A record you edit or delete on the phone changes here too.
+  The records are stored in the integration's file in `.storage`, so every Home Assistant
+  backup contains them too, and every user of your Home Assistant can read them with the action
+  below. Turning it off deletes what was kept, but not from backups made before. They never get
+  a sensor or a statistic, and they stay out of the diagnostics, not even counted. Sexual
+  activity is not kept. Asked for in discussion
+  [#85](https://github.com/owen282000/life-dashboard-ha/discussions/85). Contributed by
+  @kate-in-dev in [#141](https://github.com/owen282000/life-dashboard-ha/pull/141).
 - The action `life_dashboard.get_cycle`, which returns those records for a phone as response
   data, one list per kind, oldest first, with an optional `start` and `end` date, for cards,
   templates and scripts that work out a cycle day or a phase themselves. With the option off, it
   returns an error that says where to turn it on.
   [docs/entities.md](docs/entities.md#cycle-tracking) has the details.
+
+### Fixed
+
+- A deletion whose type or record ID is not text is skipped. Before, it could make the whole
+  payload fail with a `400`. The apps never send one.
+- A phone that is removed while a sync or older history is still coming in no longer leaves its
+  history file in `.storage`.
+- A payload that was still being received when the integration started to reload is answered with
+  a `400` instead of a `200`, so the app keeps it and sends it again.
 
 ## [1.10.1] - 2026-12-24
 

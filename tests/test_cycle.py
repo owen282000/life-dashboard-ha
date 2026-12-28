@@ -4,16 +4,18 @@ Plain tests on cycle.py and history.py; the action itself is in test_cycle_actio
 """
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from custom_components.life_dashboard.cycle import (
     CYCLE_KINDS,
+    _built_uuid,
     clean_cycle,
     cycle_records,
     has_cycle_records,
+    prune_cycle,
 )
 from custom_components.life_dashboard.history import Ledger, apply_payload, prune
 from custom_components.life_dashboard.payload import APP_PACKAGE, HEALTH_ARRAYS
@@ -315,14 +317,19 @@ def test_a_record_that_arrives_again_changes_nothing() -> None:
     assert apply_payload(ledger, payload, tz=TZ, keep_cycle=True).cycle is True
     before = json.dumps(ledger.to_dict(), sort_keys=True)
     assert apply_payload(ledger, payload, tz=TZ, keep_cycle=True).cycle is False
-    # Also from a later payload: the same record is the same record.
-    assert (
-        apply_payload(
-            ledger, {**payload, "timestamp": "2026-10-15T12:00:00Z"}, tz=TZ, keep_cycle=True
-        ).cycle
-        is False
-    )
     assert json.dumps(ledger.to_dict(), sort_keys=True) == before
+
+
+def test_a_repeat_from_a_later_payload_only_moves_its_moment() -> None:
+    """The phone still had the record then, so a deletion made before that, which arrives
+    last, is about an earlier version. Nothing to report: what is returned stays the same."""
+    ledger = Ledger()
+    apply_payload(ledger, _payload(menstruation_flow=[FLOW]), tz=TZ, keep_cycle=True)
+    again = _payload("2026-10-14T16:00:00Z", menstruation_flow=[FLOW])
+    assert apply_payload(ledger, again, tz=TZ, keep_cycle=True).cycle is False
+    late = _payload("2026-10-14T14:00:00Z", deleted_records=_deleted("flow-1"))
+    assert apply_payload(ledger, late, tz=TZ, keep_cycle=True).cycle is False
+    assert _listed(ledger)["flow"] == [FLOW_LISTED]
 
 
 def test_a_record_without_a_uuid_is_not_kept_twice() -> None:
@@ -501,6 +508,11 @@ def test_a_row_that_cannot_be_read_is_dropped_not_fatal() -> None:
                     "no-time": {"flow": "medium"},
                     "odd-value": {"time": 1_790_000_000.0, "flow": "spotting"},
                     "not-a-row": [1, 2],
+                    "a-list": {"time": 1_790_000_000.0, "flow": ["medium"]},
+                    "odd-at": {**good, "at": "x"},
+                    "odd-source": {**good, "source": 3},
+                    "too-far": {**good, "time": 1e300},
+                    "too-big": {**good, "time": 10**400},
                 },
                 "menstruation_period": {"backwards": {"start": 2.0, "end": 1.0}},
                 "sexual_activity": {"x": {"time": 1.0}},
@@ -514,6 +526,10 @@ def test_a_row_that_cannot_be_read_is_dropped_not_fatal() -> None:
     }
     assert clean_cycle(None) == {}
     assert clean_cycle({"records": "nonsense"}) == {"records": {}, "gone": {}}
+
+
+def _prune(ledger: Ledger, before: date) -> bool:
+    return prune_cycle(ledger.cycle, before=before, tz=TZ)
 
 
 def test_pruning_lets_old_records_and_old_deletions_go() -> None:
@@ -537,32 +553,104 @@ def test_pruning_lets_old_records_and_old_deletions_go() -> None:
         tz=TZ,
         keep_cycle=True,
     )
-    assert prune(ledger, before=date(2024, 12, 31), tz=TZ) is False
+    assert _prune(ledger, date(2024, 12, 31)) is False
 
-    assert prune(ledger, before=date(2026, 1, 1), tz=TZ) is True
+    assert _prune(ledger, date(2026, 1, 1)) is True
     assert _listed(ledger)["periods"] == [PERIOD_LISTED]
     assert _listed(ledger)["flow"] == [FLOW_LISTED]
     assert ledger.cycle["gone"] == {}
-    assert prune(ledger, before=date(2026, 1, 1), tz=TZ) is False
+    assert _prune(ledger, date(2026, 1, 1)) is False
 
 
 def test_a_period_still_going_at_the_cutoff_is_kept() -> None:
     ledger = Ledger()
     across = {**PERIOD, "start_time": "2025-12-30T23:00:00Z", "end_time": "2026-01-02T23:00:00Z"}
     apply_payload(ledger, _payload(menstruation_period=[across]), tz=TZ, keep_cycle=True)
-    assert prune(ledger, before=date(2026, 1, 1), tz=TZ) is False
+    assert _prune(ledger, date(2026, 1, 1)) is False
     assert len(_listed(ledger)["periods"]) == 1
 
 
-def test_a_prune_of_a_taken_over_history_still_prunes_the_records() -> None:
-    """After taking over an old phone's history there are no old daily totals to prune, but
-    old cycle records can still arrive with a backfill, and those have to go."""
+def test_a_prune_of_the_statistics_leaves_the_records() -> None:
+    """It counts from the newest day in the ledger; the records go by today, on their own
+    (test_cycle_action.py)."""
     ledger = Ledger()
-    old_flow = {**FLOW, "uuid": "flow-0", "time": "2024-12-31T23:00:00Z"}
-    apply_payload(ledger, _payload(menstruation_flow=[old_flow]), tz=TZ, keep_cycle=True)
-    ledger.kept_from = "2026-10-01"
-    assert prune(ledger, before=date(2026, 1, 1), tz=TZ) is True
-    assert _flows(ledger) == []
+    apply_payload(ledger, _payload(menstruation_flow=[FLOW]), tz=TZ, keep_cycle=True)
+    assert prune(ledger, before=date(2027, 1, 1), tz=TZ) is False
+    assert _listed(ledger)["flow"] == [FLOW_LISTED]
+
+
+# --- Odd payloads and clocks -------------------------------------------------
+
+
+@pytest.mark.parametrize("keep_cycle", [True, False])
+@pytest.mark.parametrize(
+    "entry",
+    [{"type": ["sleep"], "uuid": "x"}, {"type": "hydration", "uuid": ["x"]}, {"type": {}}, 3],
+)
+def test_a_deletion_that_cannot_be_read_is_skipped(entry, keep_cycle: bool) -> None:
+    ledger = Ledger()
+    payload = _payload(menstruation_flow=[FLOW], deleted_records=[entry])
+    apply_payload(ledger, payload, tz=TZ, keep_cycle=keep_cycle)
+    assert _flows(ledger) == (["medium"] if keep_cycle else [])
+
+
+def test_a_record_from_the_future_is_skipped() -> None:
+    """A day ahead is still possible, for a phone that is in a time zone further east."""
+    ledger = Ledger()
+    now = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
+    far = {**FLOW, "uuid": "far", "time": "9999-12-31T23:59:59Z"}
+    soon = {**FLOW, "uuid": "soon", "time": "2026-10-02T13:00:00Z"}
+    endless = {**PERIOD, "end_time": "9999-12-31T23:59:59Z"}
+    apply_payload(
+        ledger,
+        _payload(
+            "2026-10-01T12:00:00Z",
+            menstruation_flow=[FLOW, far, soon],
+            menstruation_period=[endless],
+        ),
+        tz=TZ,
+        now=now,
+        keep_cycle=True,
+    )
+    assert _listed(ledger)["flow"] == [FLOW_LISTED]
+    assert _listed(ledger)["periods"] == []
+
+
+def test_a_time_from_before_1970_is_skipped() -> None:
+    """The year 1 has no local time west of UTC, and the action would fail on it."""
+    ledger = Ledger()
+    flow = {**FLOW, "uuid": "old", "time": "0001-01-01T00:00:00Z"}
+    period = {**PERIOD, "start_time": "0001-01-01T00:00:00Z"}
+    apply_payload(
+        ledger,
+        _payload(menstruation_flow=[FLOW, flow], menstruation_period=[period]),
+        tz=TZ,
+        keep_cycle=True,
+    )
+    listed = cycle_records(ledger.cycle, tz=ZoneInfo("America/New_York"))
+    assert len(listed["flow"]) == 1
+    assert listed["periods"] == []
+
+
+def test_a_phone_whose_clock_ran_ahead_can_still_edit_and_delete() -> None:
+    """A payload from 2099 counts as made when it arrived, so the ones after the clock was
+    set right are newer."""
+    ledger = Ledger()
+
+    def sync(timestamp: str, hour: int, **extra) -> None:
+        now = datetime(2026, 10, 14, hour, 0, tzinfo=UTC)
+        payload = _payload(timestamp, **extra)
+        apply_payload(ledger, payload, tz=TZ, now=now, keep_cycle=True)
+
+    other = {**FLOW, "uuid": "flow-2", "flow": "light"}
+    sync("2099-01-01T00:00:00Z", 12, menstruation_flow=[FLOW, other])
+    sync(
+        "2026-10-14T13:00:00Z",
+        13,
+        menstruation_flow=[{**FLOW, "flow": "heavy"}],
+        deleted_records=_deleted("flow-2"),
+    )
+    assert _flows(ledger) == ["heavy"]
 
 
 # --- An iPhone ---------------------------------------------------------------
@@ -571,6 +659,7 @@ def test_a_prune_of_a_taken_over_history_still_prunes_the_records() -> None:
 # HealthKit's uuids and the name of the app as source, and builds each period from them,
 # under a uuid derived from its first day, so the period keeps it while it grows. Its end is
 # the end of the last flow day, which for a day logged in Apple Health is that day's start.
+# IPHONE_PERIOD belongs to the flow day `flow-1`.
 IPHONE_APP = "Cycle App"
 IPHONE_PERIOD = "306D9EAF-B128-58ED-BDAB-DD39EF5F157B"
 
@@ -589,9 +678,9 @@ def _iphone(timestamp: str, **extra) -> dict:
 
 def test_an_iphone_period_grows_with_its_flow_days() -> None:
     ledger = Ledger()
-    first = _iphone_flow("F1", "2026-09-30T22:00:00Z", "heavy")
-    second = _iphone_flow("F2", "2026-10-01T22:00:00Z")
-    third = _iphone_flow("F3", "2026-10-02T22:00:00Z", "light")
+    first = _iphone_flow("flow-1", "2026-09-30T22:00:00Z", "heavy")
+    second = _iphone_flow("flow-2", "2026-10-01T22:00:00Z")
+    third = _iphone_flow("flow-3", "2026-10-02T22:00:00Z", "light")
     apply_payload(
         ledger,
         _iphone(
@@ -648,10 +737,10 @@ def test_an_iphone_period_grows_with_its_flow_days() -> None:
 
 
 def test_an_iphone_names_a_deleted_flow_day_but_never_a_period() -> None:
-    """The flow day goes; the period keeps the days it had, as the docs say."""
+    """The flow day goes, and the period no longer has it either."""
     ledger = Ledger()
-    first = _iphone_flow("F1", "2026-09-30T22:00:00Z")
-    second = _iphone_flow("F2", "2026-10-01T22:00:00Z")
+    first = _iphone_flow("flow-1", "2026-09-30T22:00:00Z")
+    second = _iphone_flow("flow-2", "2026-10-01T22:00:00Z")
     apply_payload(
         ledger,
         _iphone(
@@ -664,9 +753,355 @@ def test_an_iphone_names_a_deleted_flow_day_but_never_a_period() -> None:
     )
     apply_payload(
         ledger,
-        _iphone("2026-10-03T20:00:00Z", deleted_records=_deleted("F2")),
+        _iphone("2026-10-03T20:00:00Z", deleted_records=_deleted("flow-2")),
         tz=TZ,
         keep_cycle=True,
     )
     assert [row["time"][:10] for row in _listed(ledger)["flow"]] == ["2026-10-01"]
-    assert [row["end"][:10] for row in _listed(ledger)["periods"]] == ["2026-10-02"]
+    assert [row["end"][:10] for row in _listed(ledger)["periods"]] == ["2026-10-01"]
+
+
+def test_the_uuid_of_an_iphone_period() -> None:
+    """Fixed values from the iPhone app and the protocol's vector `ios-period-new-uuid`."""
+    assert _built_uuid("flow-1") == IPHONE_PERIOD
+    first = "0F7C3B92-5E1A-4D68-B2C7-4A9E8D1F6053"
+    assert _built_uuid(first) == "30F5B8F5-5D1C-5977-886E-81935B192986"
+
+
+# The tests below write a sync as days of November 2026. A flow day is (day, uuid), or only
+# the day; a period is (first day, last day, uuid of its first flow day), or without the uuid.
+
+
+def _nov(day: int) -> str:
+    """The start of a day in Amsterdam, as the app sends it."""
+    local = datetime(2026, 11, day, tzinfo=TZ)
+    return local.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _sync(ledger: Ledger, minute: int | None, *, flows=(), periods=(), deleted=()) -> bool:
+    """One payload of an iPhone, made on 25 November at this minute past noon; None sends no
+    timestamp. All of them arrive that evening."""
+    flows = [flow if isinstance(flow, tuple) else (flow, f"flow-{flow}") for flow in flows]
+    periods = [span if len(span) == 3 else (*span, f"flow-{span[0]}") for span in periods]
+    payload = _iphone(
+        f"2026-11-25T12:{minute:02}:00Z" if minute is not None else None,
+        menstruation_flow=[_iphone_flow(uuid, _nov(day)) for day, uuid in flows],
+        menstruation_period=[
+            {**_iphone_period(_nov(first), _nov(last)), "uuid": _built_uuid(uuid)}
+            for first, last, uuid in periods
+        ],
+        deleted_records=_deleted(*(f"flow-{item}" for item in deleted)),
+    )
+    now = datetime(2026, 11, 25, 20, 0, tzinfo=UTC)
+    return apply_payload(ledger, payload, tz=TZ, now=now, keep_cycle=True).cycle
+
+
+def _logged(first: int, last: int) -> list[dict]:
+    """A period as it is logged: each day a sync with that flow day, and the period the app
+    builds from it and the 14 days before."""
+    return [
+        {"flows": [day], "periods": [(max(first, day - 14), day)]} for day in range(first, last + 1)
+    ]
+
+
+def _spans(ledger: Ledger, **window) -> list[tuple[int, int]]:
+    """The periods as (first day, last day)."""
+    periods = _listed(ledger, **window)["periods"]
+    return [(int(row["start"][8:10]), int(row["end"][8:10])) for row in periods]
+
+
+NEW_FIRST_DAY = {"flows": [(16, "new")], "periods": [(16, 17, "new")]}
+#: Flow on the 1st, 3rd and 5th: one period, as no gap is over 48 hours.
+EVERY_OTHER_DAY = [{"flows": [day], "periods": [(1, day)]} for day in (1, 3, 5)]
+#: The option was turned on on the 3rd: the app sends the whole period, but not its first days.
+FROM_THE_THIRD = [{"flows": [day], "periods": [(1, day)]} for day in (3, 4, 5, 6)]
+
+
+@pytest.mark.parametrize(
+    ("syncs", "expected"),
+    [
+        pytest.param([*_logged(16, 17), {"deleted": [16, 17]}], [], id="every day deleted"),
+        pytest.param(
+            [*_logged(16, 17), {"deleted": [16]}, {"deleted": [17]}], [], id="deleted one by one"
+        ),
+        pytest.param([*_logged(16, 17), {"deleted": [16]}], [(17, 17)], id="first day deleted"),
+        pytest.param([*_logged(16, 17), {"deleted": [17]}], [(16, 16)], id="last day deleted"),
+        pytest.param(
+            [*_logged(1, 3), {"deleted": [2]}], [(1, 3)], id="middle day deleted, 48 hours left"
+        ),
+        pytest.param(
+            [*EVERY_OTHER_DAY, {"deleted": [3]}],
+            [(1, 1), (5, 5)],
+            id="middle day deleted, more than 48 hours left",
+        ),
+        pytest.param(
+            [*EVERY_OTHER_DAY, {"deleted": [3], "flows": [6], "periods": [(5, 6)]}],
+            [(1, 1), (5, 6)],
+            id="middle day deleted and the second part grew",
+        ),
+        pytest.param(
+            [*_logged(16, 17), {"flows": [15], "periods": [(15, 17)]}],
+            [(15, 17)],
+            id="earlier day logged",
+        ),
+        pytest.param(
+            [*_logged(16, 17), {"deleted": [16], **NEW_FIRST_DAY}],
+            [(16, 17)],
+            id="first day edited",
+        ),
+        pytest.param(
+            [*_logged(16, 17), {"deleted": [16]}, NEW_FIRST_DAY],
+            [(16, 17)],
+            id="first day edited, the deletion before it",
+        ),
+        pytest.param(
+            [*_logged(16, 17), NEW_FIRST_DAY, {"deleted": [16]}],
+            [(16, 17)],
+            id="first day edited, the deletion after it",
+        ),
+        pytest.param(
+            [
+                *_logged(16, 17),
+                {"deleted": [16, 17], "flows": [(16, "a"), (17, "b")], "periods": [(16, 17, "a")]},
+            ],
+            [(16, 17)],
+            id="imported again under new ids",
+        ),
+        pytest.param(
+            [*_logged(16, 17), {"deleted": [17], "periods": [(16, 16)]}],
+            [(16, 16)],
+            id="last day deleted and the period sent again",
+        ),
+        pytest.param(
+            [*_logged(1, 2), *_logged(6, 7), {"flows": [4], "periods": [(1, 7)]}],
+            [(1, 7)],
+            id="gap between two periods filled",
+        ),
+        # Longer than the 14 days the app reads around a change: it sends only a part.
+        pytest.param(_logged(1, 20), [(1, 20)], id="20 days"),
+        pytest.param(
+            [*_logged(1, 20), {"deleted": [3], "flows": [(3, "new")], "periods": [(1, 16)]}],
+            [(1, 20)],
+            id="20 days, the 3rd edited",
+        ),
+        pytest.param(
+            [*_logged(1, 20), {"deleted": [1], "flows": [(1, "new")], "periods": [(1, 14, "new")]}],
+            [(1, 20)],
+            id="20 days, the 1st edited",
+        ),
+        pytest.param(
+            [
+                *_logged(1, 20),
+                {
+                    "deleted": [2, 18],
+                    "flows": [(2, "a"), (18, "b")],
+                    "periods": [(1, 15), (4, 20)],
+                },
+            ],
+            [(1, 20)],
+            id="20 days, the 2nd and the 18th edited",
+        ),
+        pytest.param(
+            [
+                *_logged(1, 20),
+                {"flows": [1, 2, 3], "periods": [(1, 15)]},
+                {"flows": [4, 5, 6], "periods": [(1, 17)]},
+            ],
+            [(1, 20)],
+            id="20 days, Send history halfway",
+        ),
+        pytest.param([*_logged(1, 20), {"deleted": [1]}], [(2, 20)], id="20 days, the 1st deleted"),
+        pytest.param(
+            [*_logged(1, 20), {"deleted": [10, 11]}],
+            [(1, 9), (12, 20)],
+            id="20 days, two in the middle deleted",
+        ),
+        pytest.param(FROM_THE_THIRD, [(1, 6)], id="option halfway"),
+        pytest.param([*FROM_THE_THIRD, {"deleted": [3]}], [(1, 6)], id="option halfway, 3rd gone"),
+        pytest.param([*FROM_THE_THIRD, {"deleted": [6]}], [(1, 5)], id="option halfway, last gone"),
+        pytest.param(
+            [*FROM_THE_THIRD, {"deleted": [5, 6]}], [(1, 4)], id="option halfway, last two gone"
+        ),
+        # The start is no longer known: the 2nd, which is not held, may be a flow day.
+        pytest.param([*FROM_THE_THIRD, {"deleted": [1]}], [(3, 6)], id="option halfway, 1st gone"),
+        pytest.param(
+            [{"flows": [5], "periods": [(1, 5)]}, {"deleted": [5]}],
+            [(1, 4)],
+            id="option on the last day, and that day gone",
+        ),
+        # One sample can cover a whole period: only the period says where it ends.
+        pytest.param([{"flows": [10], "periods": [(10, 14)]}], [(10, 14)], id="one long sample"),
+        pytest.param(
+            [{"flows": [10], "periods": [(10, 14)]}, {"deleted": [10]}],
+            [],
+            id="one long sample deleted",
+        ),
+        # Samples of 24 hours: the period ends at the end of the 3rd, which is the 4th at 0:00.
+        pytest.param([{"flows": [1, 2, 3], "periods": [(1, 4)]}], [(1, 4)], id="24-hour samples"),
+        pytest.param(
+            [{"flows": [1, 2, 3], "periods": [(1, 4)]}, {"deleted": [3]}],
+            [(1, 2)],
+            id="24-hour samples, last day deleted",
+        ),
+        pytest.param(
+            [{"flows": [3], "periods": [(1, 4)]}, {"deleted": [3]}],
+            [(1, 2)],
+            id="24-hour samples, option on the last day, and that day gone",
+        ),
+    ],
+)
+def test_an_iphone_period_follows_its_flow_days(syncs, expected) -> None:
+    ledger = Ledger()
+    for minute, sync in enumerate(syncs):
+        _sync(ledger, minute, **sync)
+    assert _spans(ledger) == expected
+    # And the same after a restart, or without timestamps, when what arrives last wins.
+    assert _spans(Ledger.from_dict(json.loads(json.dumps(ledger.to_dict())))) == expected
+    timeless = Ledger()
+    for sync in syncs:
+        _sync(timeless, None, **sync)
+    assert _spans(timeless) == expected
+
+
+BOTH_DAYS = {"flows": [16, 17], "periods": [(16, 17)]}
+FOUR_DAYS = list(enumerate(_logged(1, 4), start=1))
+FIFTH_DAY = {"flows": [5], "periods": [(1, 5)]}
+
+
+@pytest.mark.parametrize(
+    ("syncs", "expected"),
+    [
+        pytest.param([(9, {"deleted": [16, 17]}), (1, BOTH_DAYS)], [], id="both days deleted"),
+        pytest.param([(9, {"deleted": [16]}), (1, BOTH_DAYS)], [(17, 17)], id="first deleted"),
+        pytest.param([(9, {"deleted": [17]}), (1, BOTH_DAYS)], [(16, 16)], id="last deleted"),
+        pytest.param(
+            [*FOUR_DAYS, (9, {"deleted": [1, 2, 3, 4]}), FOUR_DAYS[3]],
+            [],
+            id="four days deleted, the fourth payload again",
+        ),
+        pytest.param(
+            [*FOUR_DAYS, (9, {"deleted": [1, 2, 3, 4]}), (5, FIFTH_DAY)],
+            [(5, 5)],
+            id="four days deleted, then a late fifth",
+        ),
+        pytest.param(
+            [*FOUR_DAYS, (9, {"deleted": [2, 3, 4]}), (5, FIFTH_DAY)],
+            [(1, 1), (5, 5)],
+            id="three of four days deleted, then a late fifth",
+        ),
+        pytest.param(
+            [(9, {"deleted": [2, 3]}), *FOUR_DAYS[:2], (5, FIFTH_DAY)],
+            [(1, 1), (5, 5)],
+            id="the deletion before everything else",
+        ),
+        pytest.param(
+            [(9, {"flows": [15, 16, 17], "periods": [(15, 17)]}), (1, BOTH_DAYS)],
+            [(15, 17)],
+            id="older period after a newer one",
+        ),
+        pytest.param(
+            [(1, BOTH_DAYS), (9, BOTH_DAYS), (5, {"deleted": [16, 17]})],
+            [(16, 17)],
+            id="older deletion after the period was sent again",
+        ),
+        pytest.param([(1, BOTH_DAYS), (1, {"deleted": [16]})], [(17, 17)], id="same moment"),
+    ],
+)
+def test_an_iphone_payload_that_arrives_out_of_order(syncs, expected) -> None:
+    """The number is the minute the payload was made; the list is the order of arrival."""
+    ledger = Ledger()
+    for minute, sync in syncs:
+        _sync(ledger, minute, **sync)
+    assert _spans(ledger) == expected
+
+
+def test_a_window_takes_the_whole_iphone_period() -> None:
+    """Also when no part the app sent has a day in the window, and how the parts are kept is
+    no part of the response."""
+    ledger = Ledger()
+    for minute, sync in enumerate([*_logged(1, 20), {"deleted": [10]}]):
+        _sync(ledger, minute, **sync)
+    assert _spans(ledger, start=date(2026, 11, 10), end=date(2026, 11, 10)) == [(1, 20)]
+    assert _spans(ledger, start=date(2026, 11, 21)) == []
+    listed = _listed(ledger)
+    assert listed["periods"][0].keys() == {"start", "end", "source"}
+    assert listed["flow"][0].keys() == {"time", "flow", "source"}
+
+
+def test_an_iphone_period_that_gets_an_earlier_day_from_another_app() -> None:
+    """The period goes by the app of its first day, so its source changes with it."""
+    ledger = Ledger()
+    _sync(ledger, 1, **BOTH_DAYS)
+    earlier = {**_iphone_flow("flow-15", _nov(15)), "source": "Health"}
+    period = {
+        "start_time": _nov(15),
+        "end_time": _nov(17),
+        "uuid": _built_uuid("flow-15"),
+        "source": "Health",
+    }
+    apply_payload(
+        ledger,
+        _iphone("2026-11-25T09:00:00Z", menstruation_flow=[earlier], menstruation_period=[period]),
+        tz=TZ,
+        keep_cycle=True,
+    )
+    assert _spans(ledger) == [(15, 17)]
+    assert _listed(ledger)["periods"][0]["source"] == "Health"
+
+    # Without that day, the source is that of the first day left.
+    _sync(ledger, 9, deleted=[15])
+    assert _spans(ledger) == [(16, 17)]
+    assert _listed(ledger)["periods"][0]["source"] == IPHONE_APP
+
+
+def test_an_iphone_period_without_a_uuid_comes_from_the_flow_days() -> None:
+    """The app sent no uuid before 1.5.0. Such a period could never be replaced or deleted, so
+    it is not kept."""
+    ledger = Ledger()
+    for minute, last in enumerate((1, 2, 3)):
+        apply_payload(
+            ledger,
+            _iphone(
+                f"2026-11-25T12:{minute:02}:00Z",
+                menstruation_flow=[{"flow": "medium", "time": _nov(last)}],
+                menstruation_period=[{"start_time": _nov(1), "end_time": _nov(last)}],
+            ),
+            tz=TZ,
+            keep_cycle=True,
+        )
+    assert _spans(ledger) == [(1, 3)]
+    assert list(ledger.cycle["records"]) == ["menstruation_flow"]
+
+
+def test_an_android_period_goes_by_its_uuid_only() -> None:
+    """There a period is a record of its own. Two apps can each have one for the same days,
+    and a deleted flow day says nothing about it."""
+    ledger = Ledger()
+    other = {**PERIOD, "uuid": "period-2", "source": "com.example.other"}
+    apply_payload(
+        ledger,
+        _payload(menstruation_period=[PERIOD], menstruation_flow=[FLOW]),
+        tz=TZ,
+        keep_cycle=True,
+    )
+    apply_payload(
+        ledger,
+        _payload(
+            "2026-10-15T12:00:00Z",
+            menstruation_period=[other],
+            deleted_records=_deleted("flow-1"),
+        ),
+        tz=TZ,
+        keep_cycle=True,
+    )
+    assert _listed(ledger)["periods"] == [
+        PERIOD_LISTED,
+        {**PERIOD_LISTED, "source": "com.example.other"},
+    ]
+    assert set(ledger.cycle["gone"]) == {"menstruation_flow"}
+
+
+def test_the_flow_of_an_android_phone_makes_no_period() -> None:
+    ledger = Ledger()
+    apply_payload(ledger, _payload(menstruation_flow=[FLOW]), tz=TZ, keep_cycle=True)
+    assert _listed(ledger)["periods"] == []

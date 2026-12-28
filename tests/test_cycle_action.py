@@ -4,17 +4,22 @@ the webhook, the options and a restart.
 What is kept and how a record can change is in test_cycle.py.
 """
 
+import asyncio
 import json
-from datetime import UTC, datetime
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
+from unittest.mock import patch
 
 import pytest
 import yaml
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.life_dashboard.const import (
     CONF_SECRET,
@@ -26,6 +31,7 @@ from custom_components.life_dashboard.const import (
 from custom_components.life_dashboard.diagnostics import async_get_config_entry_diagnostics
 from custom_components.life_dashboard.history import Ledger
 from custom_components.life_dashboard.payload import SIGNATURE_HEADER, signature_for
+from custom_components.life_dashboard.statistics import HistoryWriter
 from custom_components.life_dashboard.writeback_queue import WRITEBACK_TYPES
 
 WEBHOOK_ID = "a" * 64
@@ -244,8 +250,8 @@ async def test_an_iphone_has_the_option_and_its_records_are_kept_too(
     only its options form is another one."""
     # Two flow days, 1 and 2 October locally, and the period the app built from them.
     flows = [
-        {"flow": "heavy", "time": "2026-09-30T22:00:00Z", "uuid": "F1", "source": "Cycle App"},
-        {"flow": "medium", "time": "2026-10-01T22:00:00Z", "uuid": "F2", "source": "Cycle App"},
+        {"flow": "heavy", "time": "2026-09-30T22:00:00Z", "uuid": "flow-1", "source": "Cycle App"},
+        {"flow": "medium", "time": "2026-10-01T22:00:00Z", "uuid": "flow-2", "source": "Cycle App"},
     ]
     period = {
         "start_time": "2026-09-30T22:00:00Z",
@@ -479,3 +485,269 @@ async def test_the_records_leave_no_trace_in_the_diagnostics(
     dump = json.dumps(result, default=str).lower()
     for word in ("cycle", "menstruation", "bleeding", "ovulation", "mucus", "egg_white", CYCLE_APP):
         assert word not in dump
+
+
+# --- When it is written, and when it goes ----------------------------------------
+
+
+async def _later(hass: HomeAssistant, moment: datetime) -> None:
+    async_fire_time_changed(hass, moment)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_a_sync_with_only_cycle_records_is_written(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    """After a few seconds, without waiting for a restart."""
+    client = await hass_client_no_auth()
+    await _post(hass, client, _health(menstruation_flow=[FLOW]))
+    await _later(hass, NOW + timedelta(seconds=10))
+    saved = hass_storage[_ledger_key()]["data"]["cycle"]["records"]
+    assert list(saved["menstruation_flow"]) == ["flow-1"]
+
+
+async def test_nothing_of_the_records_is_logged(
+    hass: HomeAssistant, hass_client_no_auth, loaded, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = await hass_client_no_auth()
+    caplog.clear()
+    caplog.set_level(logging.DEBUG)
+    await _post(hass, client, _full_cycle_payload())
+    await _post(
+        hass,
+        client,
+        _health(
+            "2026-10-14T12:15:00Z",
+            deleted_records=[{"type": "menstruation_flow", "uuid": "flow-1"}],
+        ),
+    )
+    await _later(hass, NOW + timedelta(seconds=10))
+    assert caplog.text
+    words = ("menstruation", "bleeding", "ovulation", "mucus", "egg_white", "flow-1", CYCLE_APP)
+    assert not [word for word in words if word in caplog.text]
+
+
+async def test_after_the_option_is_off_the_old_writer_writes_nothing(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    client = await hass_client_no_auth()
+    await _post(hass, client, _full_cycle_payload())
+    old = loaded.runtime_data.history
+    await _save_options(hass, loaded, keep_cycle_records=False)
+    assert loaded.runtime_data.history is not old
+
+    old.async_apply(_health(daily_totals=[{"date": "2026-10-14", "steps": 500}]))
+    await _later(hass, NOW + timedelta(seconds=10))
+    saved = hass_storage[_ledger_key()]["data"]
+    assert "cycle" not in saved
+    assert saved["days"] == {}
+
+
+async def test_no_save_has_the_records_once_the_option_is_off(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    """Also before the reload that follows, or when that reload fails."""
+    client = await hass_client_no_auth()
+    await _post(hass, client, _full_cycle_payload())
+    hass.config_entries.async_update_entry(loaded, options={})
+    await _later(hass, NOW + timedelta(seconds=10))
+    assert "cycle" not in hass_storage[_ledger_key()]["data"]
+
+
+async def test_the_file_of_a_removed_phone_stays_deleted(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    """Also when a save was waiting, or a task of the phone ends after it was removed."""
+    client = await hass_client_no_auth()
+    await _post(hass, client, _full_cycle_payload())
+    old = loaded.runtime_data.history
+    await hass.config_entries.async_remove(loaded.entry_id)
+    await hass.async_block_till_done()
+    await old.async_flush()
+    old.closed = False
+    old._save_later()
+    await _later(hass, NOW + timedelta(seconds=10))
+    assert _ledger_key() not in hass_storage
+
+
+async def test_a_record_goes_after_400_days_without_a_sync(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded, freezer
+) -> None:
+    """At the new day, for a phone that sends nothing else or no longer syncs."""
+    client = await hass_client_no_auth()
+    oldest = {**FLOW, "uuid": "oldest", "time": "2025-09-09T10:00:00Z"}
+    await _post(hass, client, _health(menstruation_flow=[oldest, FLOW]))
+    assert len((await _cycle(hass))["flow"]) == 2
+    await _later(hass, NOW + timedelta(seconds=10))
+
+    # 00:00:05 on 15 October in Amsterdam: 9 September of last year is now 401 days ago.
+    midnight = datetime(2026, 10, 14, 22, 0, 5, tzinfo=UTC)
+    freezer.move_to(midnight)
+    await _later(hass, midnight)
+    assert await _cycle(hass) == {**NOTHING_LISTED, "flow": [FLOW_LISTED]}
+
+    await _later(hass, midnight + timedelta(seconds=10))
+    saved = hass_storage[_ledger_key()]["data"]["cycle"]["records"]
+    assert list(saved["menstruation_flow"]) == ["flow-1"]
+
+
+async def test_the_400_days_count_from_today(
+    hass: HomeAssistant, hass_client_no_auth, loaded
+) -> None:
+    """Not from the newest day the ledger holds, which here is in June."""
+    client = await hass_client_no_auth()
+    old = {**FLOW, "uuid": "old", "time": "2025-08-01T10:00:00Z"}
+    await _post(
+        hass,
+        client,
+        _health(daily_totals=[{"date": "2026-06-01", "steps": 500}], menstruation_flow=[old, FLOW]),
+    )
+    assert await _cycle(hass) == {**NOTHING_LISTED, "flow": [FLOW_LISTED]}
+
+
+async def test_records_that_got_too_old_while_home_assistant_was_off_go_at_the_start(
+    hass: HomeAssistant, hass_storage, entry: MockConfigEntry
+) -> None:
+    key = _ledger_key()
+    row = {"time": datetime(2025, 8, 1, 10, 0, tzinfo=UTC).timestamp(), "flow": "light"}
+    data = {"days": {}, "cycle": {"records": {"menstruation_flow": {"old": row}}, "gone": {}}}
+    hass_storage[key] = {"version": 1, "minor_version": 8, "key": key, "data": data}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await _cycle(hass) == NOTHING_LISTED
+
+
+async def test_with_the_option_off_the_start_takes_the_records_out_of_the_file(
+    hass: HomeAssistant, hass_storage, entry: MockConfigEntry
+) -> None:
+    """For an option that was turned off while the phone was disabled."""
+    key = _ledger_key()
+    row = {"time": NOW.timestamp(), "flow": "light"}
+    data = {"days": {}, "cycle": {"records": {"menstruation_flow": {"x": row}}, "gone": {}}}
+    hass_storage[key] = {"version": 1, "minor_version": 8, "key": key, "data": data}
+    hass.config_entries.async_update_entry(entry, options={})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "cycle" not in hass_storage[key]["data"]
+
+
+# --- Unloading ---------------------------------------------------------------------
+
+
+def _carry(history, amount: float) -> None:
+    """What a fill of old history does to the ledger at its end (`_async_import_old`)."""
+    history.ledger.kept_from = "2025-09-09"
+    history.ledger.carried["steps"] = amount
+    history._save_later()
+
+
+async def _settle() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("remove", [False, True])
+async def test_a_fill_that_ends_during_the_unload(
+    hass: HomeAssistant, hass_storage, loaded, remove: bool
+) -> None:
+    """What it added is there after a reload, and a removed phone leaves no file."""
+    old = loaded.runtime_data.history
+    await old._old_lock.acquire()
+    entries = hass.config_entries
+    act = entries.async_remove if remove else entries.async_reload
+    task = hass.async_create_task(act(loaded.entry_id))
+    await _settle()
+    assert old.closed
+    _carry(old, 500.0)
+    old._old_lock.release()
+    await task
+    await _later(hass, NOW + timedelta(seconds=10))
+    if remove:
+        assert _ledger_key() not in hass_storage
+    else:
+        assert loaded.runtime_data.history is not old
+        assert loaded.runtime_data.history.ledger.carried == {"steps": 500.0}
+
+
+async def test_a_fill_that_ends_after_the_reload_leaves_the_new_ledger_alone(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    """Home Assistant waits 10 seconds for the unload and then goes on. The ledger is written
+    by then, and the old writer doesn't write over the new one afterwards."""
+    client = await hass_client_no_auth()
+    await _post(hass, client, _health(daily_totals=[{"date": "2026-10-14", "steps": 500}]))
+    old = loaded.runtime_data.history
+    await old._old_lock.acquire()
+    closing = hass.async_create_task(old.async_close())
+    await _settle()
+    assert hass_storage[_ledger_key()]["data"]["days"] == {"steps": {"2026-10-14": 500.0}}
+
+    # As the setup that follows: another writer, which has saved a newer ledger.
+    loaded.runtime_data = replace(loaded.runtime_data, history=HistoryWriter(hass, loaded))
+    await loaded.runtime_data.history.async_load()
+    loaded.runtime_data.history.ledger.days["steps"]["2026-10-14"] = 900.0
+    await loaded.runtime_data.history.async_flush()
+    _carry(old, 500.0)
+    old._old_lock.release()
+    await closing
+    await _later(hass, NOW + timedelta(seconds=10))
+    saved = hass_storage[_ledger_key()]["data"]
+    assert saved["days"] == {"steps": {"2026-10-14": 900.0}}
+    assert "carried" not in saved
+
+
+async def test_a_payload_during_the_unload_is_there_after_the_reload(
+    hass: HomeAssistant, hass_client_no_auth, loaded
+) -> None:
+    client = await hass_client_no_auth()
+    unload = hass.config_entries.async_unload_platforms
+
+    async def busy(*args) -> bool:
+        body = json.dumps(_health(menstruation_flow=[FLOW])).encode()
+        headers = {SIGNATURE_HEADER: signature_for(SECRET, body)}
+        assert (await client.post(URL, data=body, headers=headers)).status == HTTPStatus.OK
+        return await unload(*args)
+
+    with patch.object(hass.config_entries, "async_unload_platforms", busy):
+        assert await hass.config_entries.async_reload(loaded.entry_id)
+    await hass.async_block_till_done()
+    assert await _cycle(hass) == {**NOTHING_LISTED, "flow": [FLOW_LISTED]}
+
+
+@pytest.mark.parametrize("state", ["gone", "setting up", "closed"])
+async def test_a_payload_the_reload_would_lose_is_refused(
+    hass: HomeAssistant, hass_client_no_auth, loaded, state: str
+) -> None:
+    """With a 400 the app keeps it and sends it again; a 200 would drop it."""
+    runtime = loaded.runtime_data
+    if state == "gone":
+        object.__delattr__(loaded, "runtime_data")
+    elif state == "setting up":
+        loaded.runtime_data = replace(runtime, timeline=None)
+    else:
+        runtime.history.closed = True
+    client = await hass_client_no_auth()
+    body = json.dumps(_health(menstruation_flow=[FLOW])).encode()
+    headers = {SIGNATURE_HEADER: signature_for(SECRET, body)}
+    response = await client.post(URL, data=body, headers=headers)
+    assert response.status == HTTPStatus.BAD_REQUEST
+    assert runtime.history.ledger.cycle == {}
+    loaded.runtime_data = runtime
+
+
+async def test_after_a_failed_unload_syncs_are_still_saved(
+    hass: HomeAssistant, hass_storage, hass_client_no_auth, loaded
+) -> None:
+    async def refuse(*args) -> bool:
+        return False
+
+    with patch.object(hass.config_entries, "async_unload_platforms", refuse):
+        assert not await hass.config_entries.async_unload(loaded.entry_id)
+    assert loaded.state is ConfigEntryState.FAILED_UNLOAD
+    client = await hass_client_no_auth()
+    await _post(hass, client, _health(menstruation_flow=[FLOW]))
+    await _later(hass, NOW + timedelta(seconds=10))
+    saved = hass_storage[_ledger_key()]["data"]["cycle"]["records"]
+    assert list(saved["menstruation_flow"]) == ["flow-1"]
+    # Home Assistant leaves the timers of an entry in this state running.
+    await loaded._async_process_on_unload(hass)

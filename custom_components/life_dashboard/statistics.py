@@ -25,8 +25,9 @@ from homeassistant.util import dt as dt_util
 
 from .apps import app_unique_id
 from .const import CONF_KEEP_CYCLE_RECORDS, DEFAULT_KEEP_CYCLE_RECORDS, DOMAIN
-from .cycle import has_cycle_records
+from .cycle import has_cycle_records, prune_cycle
 from .history import (
+    RETENTION_DAYS,
     HistoryChange,
     HourBucket,
     Ledger,
@@ -276,6 +277,9 @@ class HistoryWriter:
         self._app_packages: dict[str, str] = {}
         # One fill of old history at a time: each reads the rows the one before wrote.
         self._old_lock = asyncio.Lock()
+        # Set when the entry unloads: from then on a new writer may own the file, and a
+        # payload folded in here would be lost.
+        self.closed = False
 
     async def async_load(self) -> None:
         self.ledger = Ledger.from_dict(await self._store.async_load())
@@ -283,10 +287,51 @@ class HistoryWriter:
         # records off takes effect: what was kept goes, from the file too, at once.
         if not keep_cycle_records(self._entry) and has_cycle_records(self.ledger.cycle):
             self.ledger.cycle = {}
-            await self._store.async_save(self.ledger.to_dict())
+            await self.async_flush()
+        self.async_prune_cycle()
 
     async def async_flush(self) -> None:
-        await self._store.async_save(self.ledger.to_dict())
+        if not self._removed:
+            await self._store.async_save(self._to_save())
+
+    @property
+    def _removed(self) -> bool:
+        """Whether the phone was removed while a task of it still ran: its file is deleted
+        and must stay so."""
+        return self._hass.config_entries.async_get_entry(self._entry.entry_id) is None
+
+    async def async_close(self) -> None:
+        """Write the ledger for the last time, when the entry has unloaded.
+
+        Runs after the webhook is gone, so no payload is left out. A pending save goes with
+        this one; its timer would otherwise write the file again after a reload, or after the
+        phone was removed.
+
+        A fill of old history that is still running changes what the ledger carries, which
+        needs a second write. Home Assistant waits 10 seconds for this and then sets the entry
+        up again, so the first write can't wait for the fill, and the second is left out once
+        the entry has another writer: it would put an old ledger over the new one.
+        """
+        self.closed = True
+        carried = dict(self.ledger.carried)
+        await self.async_flush()
+        async with self._old_lock:
+            runtime = getattr(self._entry, "runtime_data", None)
+            if self.ledger.carried != carried and getattr(runtime, "history", None) is self:
+                await self.async_flush()
+
+    @callback
+    def _save_later(self) -> None:
+        if not self.closed and not self._removed:
+            self._store.async_delay_save(self._to_save, SAVE_DELAY_SECONDS)
+
+    def _to_save(self) -> dict[str, Any]:
+        """The ledger as it is written: without the cycle tracking records when Keep cycle
+        tracking records is off, also between saving the options and the reload."""
+        data = self.ledger.to_dict()
+        if not keep_cycle_records(self._entry):
+            data.pop("cycle", None)
+        return data
 
     @property
     def available(self) -> bool:
@@ -313,10 +358,26 @@ class HistoryWriter:
             )
 
         pruned = self._prune(tz)
+        if change.cycle:
+            # Send history can bring records from before what is kept.
+            self.async_prune_cycle()
 
         if pruned or not change.is_empty or change.workouts or change.nights or change.cycle:
-            self._store.async_delay_save(self.ledger.to_dict, SAVE_DELAY_SECONDS)
+            self._save_later()
         return change
+
+    @callback
+    def async_prune_cycle(self) -> None:
+        """Let the cycle tracking records go that ended more than RETENTION_DAYS ago.
+
+        Counted from today and not from the newest day in the ledger (`keep_from`), because
+        the option promises a number of days: also for a phone that sends nothing else, or
+        that stopped sending.
+        """
+        tz = dt_util.get_default_time_zone()
+        before = dt_util.now(tz).date() - timedelta(days=RETENTION_DAYS)
+        if prune_cycle(self.ledger.cycle, before=before, tz=tz):
+            self._save_later()
 
     def _prune(self, tz: tzinfo) -> bool:
         """Let the oldest days go, once a day, and say whether anything went.
@@ -779,7 +840,7 @@ class HistoryWriter:
                     added,
                     self._entry.title,
                 )
-                self._store.async_delay_save(self.ledger.to_dict, SAVE_DELAY_SECONDS)
+                self._save_later()
 
     def _apps_on(self) -> dict[str, str]:
         """The packages whose screen time sensor is on, each with its statistic key.

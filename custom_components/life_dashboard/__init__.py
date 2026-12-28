@@ -318,6 +318,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry
     history = HistoryWriter(hass, entry)
     await history.async_load()
     entry.runtime_data.history = history
+    # Home Assistant runs these last in, first out, so this comes after the webhook has gone.
+    entry.async_on_unload(history.async_close)
     writeback = WritebackManager(hass, entry)
     await writeback.async_load()
     entry.runtime_data.writeback = writeback
@@ -370,6 +372,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry
 
     @callback
     def _new_day(_now: datetime) -> None:
+        history.async_prune_cycle()
         async_publish_exercise(hass, entry)
         async_publish_nutrition(hass, entry)
         async_publish_day_totals(hass, entry)
@@ -544,8 +547,6 @@ def _open_webhook(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> bool:
     """Unload a config entry."""
-    if (history := entry.runtime_data.history) is not None:
-        await history.async_flush()
     if (writeback := entry.runtime_data.writeback) is not None:
         await writeback.async_flush()
     if (apps := entry.runtime_data.apps) is not None:
@@ -584,8 +585,8 @@ def _make_handler(entry: LifeDashboardConfigEntry):
 
     Home Assistant turns an exception inside a handler into a silent HTTP 200, which
     the app would read as a successful delivery and never retry. So everything is
-    caught here and answered with a status the app understands: 401 and 400 are
-    permanent errors it logs without retrying, 200 means accepted.
+    caught here and answered with a status the app understands: 200 means accepted, and
+    after a 401 or 400 it keeps the payload in its outbox and offers it again later.
 
     An accepted POST is answered with a signed JSON body: what this integration is,
     and, for a phone that asked, the measurements waiting for it (writeback.py). The
@@ -626,7 +627,13 @@ def _make_handler(entry: LifeDashboardConfigEntry):
             _LOGGER.warning("Refused a payload for %s: the body is not a JSON object", entry.title)
             return web.Response(status=400)
 
-        runtime = entry.runtime_data
+        # A request that was still being read while the entry reloads finds no data, data that
+        # is only half set up (the timeline comes last), or a ledger that was already written
+        # for the last time.
+        runtime = getattr(entry, "runtime_data", None)
+        if runtime is None or runtime.timeline is None or runtime.history.closed:
+            _LOGGER.debug("Refused a payload for %s: the integration is reloading", entry.title)
+            return web.Response(status=400)
         now = dt_util.utcnow()
         # One try for everything after the signature, the bytes of the answer and
         # its signature included: a bug anywhere in here must be a 400, not the
