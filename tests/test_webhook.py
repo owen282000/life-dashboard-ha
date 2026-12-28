@@ -6,6 +6,7 @@ outbox and comes back later. Answering wrongly here either loses data silently o
 makes the phone retry forever.
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -15,9 +16,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.components import webhook
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.setup import async_setup_component
 from homeassistant.util.aiohttp import MockRequest, MockStreamReader, serialize_response
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -36,6 +38,7 @@ from custom_components.life_dashboard.payload import (
     SIGNATURE_HEADER,
     signature_for,
 )
+from custom_components.life_dashboard.statistics import HistoryWriter
 
 from .phone import check_answer
 
@@ -67,6 +70,13 @@ async def loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture
+async def early_client(hass: HomeAssistant, hass_client_no_auth, entry):
+    """A client from before the integration is set up: the web server is there first."""
+    assert await async_setup_component(hass, webhook.DOMAIN, {})
+    return await hass_client_no_auth()
 
 
 @pytest.fixture
@@ -778,10 +788,11 @@ async def test_a_sync_in_several_passes(hass: HomeAssistant, hass_client_no_auth
 # --- Lifecycle -------------------------------------------------------------
 
 
-async def test_unload_unregisters_the_webhook(
-    hass: HomeAssistant, hass_client_no_auth, loaded
+async def test_an_unloaded_phone_is_told_to_try_again(
+    hass: HomeAssistant, hass_client_no_auth, loaded, updates
 ) -> None:
-    """After unloading, the URL must no longer reach us."""
+    """Home Assistant answers an unknown webhook with an empty 200, and the app would drop
+    what it sent."""
     client = await hass_client_no_auth()
     assert (await _post(client, _health())).status == HTTPStatus.OK
 
@@ -789,9 +800,99 @@ async def test_unload_unregisters_the_webhook(
     await hass.async_block_till_done()
     assert loaded.state is ConfigEntryState.NOT_LOADED
 
-    # Home Assistant answers 200 for an unknown webhook, so as not to give away
-    # whether one exists. Nothing of ours runs.
-    assert (await _post(client, _health())).status == HTTPStatus.OK
+    updates.clear()
+    response = await _post(client, _health())
+    assert response.status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert updates == []
+
+
+@pytest.mark.parametrize("reload", [False, True])
+async def test_a_payload_while_the_phone_loads_waits(
+    hass: HomeAssistant, early_client, entry, reload: bool
+) -> None:
+    """At the start of Home Assistant and in a reload: 503 until the entry is loaded."""
+    if reload:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    loading, go_on = asyncio.Event(), asyncio.Event()
+    load = HistoryWriter.async_load
+
+    async def slow(self) -> None:
+        loading.set()
+        await go_on.wait()
+        await load(self)
+
+    with patch.object(HistoryWriter, "async_load", slow):
+        start = hass.async_create_task(
+            hass.config_entries.async_reload(entry.entry_id)
+            if reload
+            else async_setup_component(hass, DOMAIN, {})
+        )
+        await loading.wait()
+        assert (await _post(early_client, _health())).status == HTTPStatus.SERVICE_UNAVAILABLE
+        go_on.set()
+        await start
+    await hass.async_block_till_done()
+    response = await _post(early_client, _health())
+    assert response.status == HTTPStatus.OK
+    assert await response.read()
+
+
+async def test_a_phone_that_fails_to_load_is_told_to_try_again(
+    hass: HomeAssistant, early_client, entry
+) -> None:
+    with patch.object(HistoryWriter, "async_load", side_effect=RuntimeError):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert (await _post(early_client, _health())).status == HTTPStatus.SERVICE_UNAVAILABLE
+
+
+async def test_a_disabled_or_removed_phone_is_not_told_to_try_again(
+    hass: HomeAssistant, hass_client_no_auth, loaded
+) -> None:
+    """Nobody is coming back for it, so it gets Home Assistant's own empty 200."""
+    client = await hass_client_no_auth()
+    await hass.config_entries.async_set_disabled_by(loaded.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    response = await _post(client, _health())
+    assert (response.status, await response.read()) == (HTTPStatus.OK, b"")
+
+    await hass.config_entries.async_set_disabled_by(loaded.entry_id, None)
+    await hass.async_block_till_done()
+    assert await (await _post(client, _health())).read()
+
+    await hass.config_entries.async_remove(loaded.entry_id)
+    await hass.async_block_till_done()
+    response = await _post(client, _health())
+    assert (response.status, await response.read()) == (HTTPStatus.OK, b"")
+    assert WEBHOOK_ID not in hass.data[webhook.DOMAIN]
+
+
+async def test_an_unload_while_the_history_is_prepared_keeps_the_webhook_held(
+    hass: HomeAssistant, early_client, entry
+) -> None:
+    """The preparation can end after the unload, and must not open the webhook then."""
+    preparing, go_on = asyncio.Event(), asyncio.Event()
+
+    async def slow(self) -> None:
+        preparing.set()
+        await go_on.wait()
+
+    with (
+        patch.object(HistoryWriter, "available", True),
+        patch.object(HistoryWriter, "needs_unit_migration", True),
+        patch.object(HistoryWriter, "async_migrate_units", slow),
+        patch.object(HistoryWriter, "async_settle_nights", AsyncMock()),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await preparing.wait()
+        assert (await _post(early_client, _health())).status == HTTPStatus.SERVICE_UNAVAILABLE
+        unload = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+        await asyncio.sleep(0)
+        go_on.set()
+        assert await unload
+        await hass.async_block_till_done()
+    assert (await _post(early_client, _health())).status == HTTPStatus.SERVICE_UNAVAILABLE
 
 
 async def test_reload_does_not_clash_with_itself(hass: HomeAssistant, loaded) -> None:

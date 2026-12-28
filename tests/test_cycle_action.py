@@ -718,7 +718,7 @@ async def test_a_payload_during_the_unload_is_there_after_the_reload(
 async def test_a_payload_the_reload_would_lose_is_refused(
     hass: HomeAssistant, hass_client_no_auth, loaded, state: str
 ) -> None:
-    """With a 400 the app keeps it and sends it again; a 200 would drop it."""
+    """With a 503 the app keeps it and sends it again; a 200 would drop it."""
     runtime = loaded.runtime_data
     if state == "gone":
         object.__delattr__(loaded, "runtime_data")
@@ -730,7 +730,7 @@ async def test_a_payload_the_reload_would_lose_is_refused(
     body = json.dumps(_health(menstruation_flow=[FLOW])).encode()
     headers = {SIGNATURE_HEADER: signature_for(SECRET, body)}
     response = await client.post(URL, data=body, headers=headers)
-    assert response.status == HTTPStatus.BAD_REQUEST
+    assert response.status == HTTPStatus.SERVICE_UNAVAILABLE
     assert runtime.history.ledger.cycle == {}
     loaded.runtime_data = runtime
 

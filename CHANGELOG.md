@@ -30,8 +30,10 @@ All notable changes to this integration are documented here. The format follows
   payload fail with a `400`. The apps never send one.
 - A phone that is removed while a sync or older history is still coming in no longer leaves its
   history file in `.storage`.
-- A payload that was still being received when the integration started to reload is answered with
-  a `400` instead of a `200`, so the app keeps it and sends it again.
+- A payload that comes in while the integration reloads or can't be set up is no longer lost.
+  Home Assistant answered it with an empty `200`, which the app takes as delivered. It now gets a
+  `503`, so the app keeps it and sends it again. While Home Assistant starts, it can still
+  happen for some seconds, before any integration has been loaded.
 
 ## [1.10.1] - 2026-12-24
 

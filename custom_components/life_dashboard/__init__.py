@@ -312,14 +312,16 @@ def _entry_for_service(hass: HomeAssistant, entry_id: str | None) -> LifeDashboa
 
 async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> bool:
     """Set up Life Dashboard from a config entry."""
+    _hold_webhook(hass, entry)
     entry.runtime_data = LifeDashboardData()
     integration = await async_get_integration(hass, DOMAIN)
     entry.runtime_data.version = str(integration.version)
     history = HistoryWriter(hass, entry)
     await history.async_load()
     entry.runtime_data.history = history
-    # Home Assistant runs these last in, first out, so this comes after the webhook has gone.
+    # Home Assistant runs these last in, first out: no payload comes in after the last write.
     entry.async_on_unload(history.async_close)
+    entry.async_on_unload(lambda: _hold_webhook(hass, entry))
     writeback = WritebackManager(hass, entry)
     await writeback.async_load()
     entry.runtime_data.writeback = writeback
@@ -341,7 +343,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry
         or history.needs_night_settling
     ):
         # The recorder works its queue only once Home Assistant has started, and waiting
-        # for it here would hold the start up for good. Until then the webhook stays closed,
+        # for it here would hold the start up for good. Until then the webhook answers 503,
         # and the phone keeps what it sends in its outbox for a little while.
 
         @callback
@@ -513,7 +515,7 @@ async def _async_prepare_history(hass: HomeAssistant, entry: LifeDashboardConfig
     """Take over a removed phone's history, bring 0.12's units over and count a night sent
     in several versions once, then take payloads.
 
-    Both before the webhook is up, so no row of this phone lands in between.
+    All before the webhook takes payloads, so no row of this phone lands in between.
     """
     history = entry.runtime_data.history
     assert history is not None
@@ -532,17 +534,32 @@ def _drop_take_over(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> Non
 
 
 @callback
+def _hold_webhook(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Answer 503 for a phone whose entry isn't loaded, so the app keeps what it sends and
+    tries again. Home Assistant answers an unknown webhook with an empty 200, which the app
+    takes as delivered.
+    """
+
+    async def busy(_hass: HomeAssistant, _webhook_id: str, _request: web.Request) -> web.Response:
+        # A phone that was disabled gets what Home Assistant answers for an unknown webhook.
+        return web.Response(status=200 if entry.disabled_by else 503)
+
+    _register_webhook(hass, entry, busy)
+
+
+@callback
 def _open_webhook(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> None:
-    webhook.async_register(
-        hass,
-        DOMAIN,
-        entry.title,
-        entry.data[CONF_WEBHOOK_ID],
-        _make_handler(entry),
-        allowed_methods=["POST"],
-    )
-    # Registering the same id twice raises, so a reload has to unregister first.
-    entry.async_on_unload(lambda: webhook.async_unregister(hass, entry.data[CONF_WEBHOOK_ID]))
+    """Take payloads from now on, unless the entry was unloaded while its history was prepared."""
+    if not entry.runtime_data.history.closed:
+        _register_webhook(hass, entry, _make_handler(entry))
+
+
+@callback
+def _register_webhook(hass: HomeAssistant, entry: ConfigEntry, handler) -> None:
+    webhook_id = entry.data[CONF_WEBHOOK_ID]
+    # Registering the same id twice raises.
+    webhook.async_unregister(hass, webhook_id)
+    webhook.async_register(hass, DOMAIN, entry.title, webhook_id, handler, allowed_methods=["POST"])
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LifeDashboardConfigEntry) -> bool:
@@ -563,6 +580,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     are this phone's data and mean nothing without the entry; the long-term statistics stay
     in the recorder, as they do for any integration that is removed.
     """
+    webhook.async_unregister(hass, entry.data[CONF_WEBHOOK_ID])
     for remove in (
         async_remove_history,
         async_remove_writeback,
@@ -585,8 +603,9 @@ def _make_handler(entry: LifeDashboardConfigEntry):
 
     Home Assistant turns an exception inside a handler into a silent HTTP 200, which
     the app would read as a successful delivery and never retry. So everything is
-    caught here and answered with a status the app understands: 200 means accepted, and
-    after a 401 or 400 it keeps the payload in its outbox and offers it again later.
+    caught here and answered with a status the app understands: 200 means accepted, after a
+    503 it tries again within seconds, and after a 401 or 400 it keeps the payload in its
+    outbox and offers it again later.
 
     An accepted POST is answered with a signed JSON body: what this integration is,
     and, for a phone that asked, the measurements waiting for it (writeback.py). The
@@ -633,7 +652,7 @@ def _make_handler(entry: LifeDashboardConfigEntry):
         runtime = getattr(entry, "runtime_data", None)
         if runtime is None or runtime.timeline is None or runtime.history.closed:
             _LOGGER.debug("Refused a payload for %s: the integration is reloading", entry.title)
-            return web.Response(status=400)
+            return web.Response(status=503)
         now = dt_util.utcnow()
         # One try for everything after the signature, the bytes of the answer and
         # its signature included: a bug anywhere in here must be a 400, not the
