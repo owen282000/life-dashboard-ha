@@ -37,6 +37,7 @@ from .phone import answer_signature, check_answer
 VECTORS = Path(__file__).parent.parent / "protocol" / "vectors"
 EXCHANGES = json.loads((VECTORS / "exchanges.json").read_text(encoding="utf-8"))
 ANSWERS = json.loads((VECTORS / "answers.json").read_text(encoding="utf-8"))
+PAYLOADS = json.loads((VECTORS / "payloads.json").read_text(encoding="utf-8"))
 
 WEBHOOK_ID = "c" * 64
 URL = f"/api/webhook/{WEBHOOK_ID}"
@@ -170,3 +171,58 @@ def test_the_phone_decides_on_an_answer(case: dict) -> None:
         assert verdict.reason == expect["reason"]
         assert verdict.update_integration is expect["update_integration"]
         assert verdict.text is None
+
+
+@pytest.mark.parametrize("case", _named(PAYLOADS["cases"]))
+async def test_what_the_integration_keeps_after_payloads(
+    hass: HomeAssistant, hass_client_no_auth, freezer, case: dict
+) -> None:
+    """The cycle tracking records after the requests of a case, as the action returns them:
+    an iPhone's periods are worked out when they are read."""
+    freezer.move_to(_instant(case["requests"][0]["clock"]))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Alex's iPhone",
+        unique_id=WEBHOOK_ID,
+        data={
+            CONF_WEBHOOK_ID: WEBHOOK_ID,
+            CONF_SECRET: case["secret"],
+            CONF_URL_CHOICE: URL_CHOICE_INTERNAL,
+        },
+        options={"keep_cycle_records": True},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_client_no_auth()
+    for request in case["requests"]:
+        freezer.move_to(_instant(request["clock"]))
+        body = request["body"].encode("utf-8")
+        assert request["signature"] == _request_signature(case["secret"], body)
+        response = await client.post(
+            URL, data=body, headers={SIGNATURE_HEADER: request["signature"]}
+        )
+        assert response.status == request["expect"]["status"]
+        await hass.async_block_till_done()
+
+    listed = await hass.services.async_call(
+        DOMAIN, "get_cycle", {}, blocking=True, return_response=True
+    )
+    names = {"start_time": "start", "end_time": "end"}
+    expected = {
+        key: [
+            {names.get(name, name): value for name, value in record.items() if name != "uuid"}
+            for record in rows.values()
+        ]
+        for key, rows in case["state"]["records"].items()
+    }
+
+    def in_order(rows: list[dict]) -> list[dict]:
+        moments = ("start", "end", "time")
+        rows = [
+            {name: _instant(v) if name in moments else v for name, v in row.items()} for row in rows
+        ]
+        return sorted(rows, key=lambda row: row.get("start") or row["time"])
+
+    assert in_order(listed["periods"]) == in_order(expected["menstruation_period"])
+    assert in_order(listed["flow"]) == in_order(expected["menstruation_flow"])

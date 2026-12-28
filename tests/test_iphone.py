@@ -105,7 +105,10 @@ async def test_the_options_of_an_iphone_have_no_mapping(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "iphone"
-    assert [str(key) for key in result["data_schema"].schema] == ["min_workout_minutes"]
+    assert [str(key) for key in result["data_schema"].schema] == [
+        "min_workout_minutes",
+        "keep_cycle_records",
+    ]
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"min_workout_minutes": 10}

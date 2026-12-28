@@ -218,6 +218,9 @@
     },
     "get_workouts": {
       "service": "mdi:run-fast"
+    },
+    "get_cycle": {
+      "service": "mdi:calendar-heart"
     }
   }
 }

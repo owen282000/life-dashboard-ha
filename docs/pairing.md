@@ -76,7 +76,7 @@ After **Submit** the entry reloads and the dialog shows the new code.
 
 ## Removing a phone
 
-Deleting the integration entry removes the device and its sensors, deletes the cloudhook if it had one, and deletes the phone's files in `.storage`: the history ledger, the queue of measurements for the phone and the list of apps with a screen time sensor. The long-term statistics stay in the recorder, as they do for any integration you remove.
+Deleting the integration entry removes the device and its sensors, deletes the cloudhook if it had one, and deletes the phone's files in `.storage`: the history ledger with any cycle tracking records in it, the queue of measurements for the phone and the list of apps with a screen time sensor. The long-term statistics stay in the recorder, as they do for any integration you remove.
 
 ### Taking over the history of a removed phone
 
@@ -85,3 +85,5 @@ The statistics belong to the phone you paired, so a phone you remove and add aga
 The statistics are copied to the new phone, checked, and only then removed from the old one. That can't be undone, so make a backup first if you want a way back. If the copy doesn't check out, the old statistics stay where they were and the log says so.
 
 The new phone carries on from the last day the old one sent, so a phone swapped during the day still updates that day: today's steps from the new phone replace what the old one had sent. A backfill after taking over counts nothing twice: a day the old phone already sent is left alone, and a day it never sent is added. Pick "Don't take over" to start with an empty history; the old statistics then stay as they are.
+
+Cycle tracking records are deleted with the phone and are not taken over. On a new phone, turn **Keep cycle tracking records** on again and use **Send history**.

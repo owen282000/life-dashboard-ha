@@ -6,12 +6,14 @@ They live here, outside `tests/`, because they are not this repository's tests: 
 
 ## The files
 
-Both are JSON, UTF-8, and carry the same `version`. Every body in them is a JSON string: the bytes on the wire are the UTF-8 encoding of that string. Read the file with a JSON parser, take the string, encode it as UTF-8, and never parse and write a body again before signing or checking it.
+`exchanges.json` and `answers.json` are JSON, UTF-8, and carry the same `version`. Every body in them is a JSON string: the bytes on the wire are the UTF-8 encoding of that string. Read the file with a JSON parser, take the string, encode it as UTF-8, and never parse and write a body again before signing or checking it.
 
 | File | For whom | What a case holds |
 |---|---|---|
 | [exchanges.json](exchanges.json) | The integration, and any other receiver | `secret`, `request.body` and `request.signature` (the `X-Signature` of the request, or `null` when it is left out), and under `expect` the `status` and the answer: `answer` (the answer's text), `answer_signature` (over that text), `body` (what is sent: the answer itself, or the signed body around it when `signed_body` is true) and `x_signature` (the header, over `body`). A refusal has a `status` and an empty `body`. `integration.version` and `integration.now` at the top are the version the answer names and the moment it is issued. |
 | [answers.json](answers.json) | The apps | `secret`, `request_signature` (the `X-Signature` the app put on its request), `now` (the phone's clock), `response` (`status`, `content_type`, `headers`, `body`: what reached the phone), and under `expect` whether the phone takes it: `accept` with the `answer` text, or `accept: false` with a `reason` and `update_integration`. `response_key` at the top is the answer key for the secret, in hex. |
+
+A third file, [payloads.json](payloads.json), doesn't start here. It holds cases copied unchanged from `vectors/payloads.json` of the [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol), with the `version` of that file: a few payloads after each other, and under `state` the records a receiver holds afterwards. `tests/test_vectors.py` checks the cycle tracking records against it. To refresh a case, copy it from there.
 
 The signatures:
 
