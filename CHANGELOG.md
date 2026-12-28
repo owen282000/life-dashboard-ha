@@ -6,6 +6,8 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-28
+
 ### Added
 
 - **Keep cycle tracking records**, an option under **Configure**, off by default. When it is
