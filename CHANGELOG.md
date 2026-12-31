@@ -6,6 +6,15 @@ All notable changes to this integration are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The pace, speed and cadence of an iPhone workout leave its pauses out, as they do for an
+  Android workout, once the app sends how long the workout was going: the optional
+  `active_duration_seconds` of
+  [protocol 1.5](https://github.com/owen282000/life-dashboard-protocol/blob/1.5.0/CHANGELOG.md).
+  The length of the workout stays as it is, pauses included. A past workout that is sent again
+  with it gets its pace worked out again and keeps its other details.
+
 ## [1.11.0] - 2026-12-28
 
 ### Added
