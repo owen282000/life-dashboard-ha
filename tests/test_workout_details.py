@@ -1329,6 +1329,54 @@ def test_without_pauses_or_rests_nothing_changes() -> None:
     assert "paused_minutes" not in ledger.workouts["run-1"]
 
 
+def test_a_run_with_its_active_duration_gets_the_pace_of_those_minutes() -> None:
+    """The iPhone has no segments: 50 minutes, of which it was going for 40."""
+    run = _run(type="running", active_duration_seconds=2400)
+    workout = parse_workout(run)
+    assert (workout.minutes, workout.paused_minutes) == (50, 10)
+    details = _details(_pool(_full_payload()), run)
+    assert (details["pace"], details["cadence_spm"]) == ("4:00", 200)
+    update = last_workout_update([run], tz=_amsterdam(), pool=_pool(_full_payload()))
+    assert update.attributes["duration_minutes"] == 50
+    assert update.attributes["pace"] == "4:00"
+
+
+def test_an_active_duration_that_says_nothing_leaves_the_whole_session() -> None:
+    """As long as the session, longer, nothing, or no number: no pauses."""
+    for active in (3000, 3001, 0, -60, None, "2400", True, float("nan")):
+        run = _run(active_duration_seconds=active)
+        assert "paused_minutes" not in summarize_exercise(run)
+        assert _details(_pool(_full_payload()), run)["pace"] == "5:00"
+    no_length = {
+        k: v for k, v in _run(active_duration_seconds=2400).items() if k != "duration_seconds"
+    }
+    assert "paused_minutes" not in summarize_exercise(no_length)
+
+
+def test_segments_and_an_active_duration_never_count_a_pause_twice() -> None:
+    """Android sends both. The segments also know the rests, so the longer one counts."""
+    rest = _segment("44", "07:35:00", "07:40:00")
+    both = _run(segments=[PAUSE, rest], active_duration_seconds=2400)
+    assert summarize_exercise(both)["paused_minutes"] == 15
+    only_rest = _run(segments=[rest], active_duration_seconds=2400)
+    assert summarize_exercise(only_rest)["paused_minutes"] == 10
+
+
+def test_a_past_iphone_workout_that_comes_again_with_its_active_duration() -> None:
+    """Send history after the update of the app: the heart rate stays, the pace is new."""
+    ledger = Ledger()
+    _apply(ledger, {**_full_payload(1), "exercise": [_run()], **WINDOW}, now=BACKFILL)
+    _apply(ledger, _payload(2), now=BACKFILL + WAIT)
+    again = {**_payload(3, exercise=[_run(active_duration_seconds=2400)]), "backfill": True}
+    assert _apply(ledger, again, now=BACKFILL + timedelta(days=1)).workouts
+    assert ledger.past_workouts["run-1"]["details"] == {
+        **RUN_DETAILS,
+        "pace_min_per_km": 4.0,
+        "pace": "4:00",
+        "cadence_spm": 200,
+    }
+
+
 def test_the_paused_minutes_are_written_and_read_back() -> None:
     ledger = Ledger()
     _apply(ledger, {**_full_payload(1), "exercise": [_run(segments=[PAUSE])]})
